@@ -6,6 +6,7 @@
   <title>Dissonanz Live – Interaktives Seminar-Experiment</title>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
   <style>
     :root {
       --bg: #f6f5f0;
@@ -978,7 +979,7 @@
       display: none !important;
     }
   </style>
-</head>
+<style data-link-removed-style>a[data-link-removed],a[href*="zPythonSafez"]:not([onclick]){pointer-events:none!important;cursor:default!important;opacity:.6}</style></head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
@@ -1069,8 +1070,8 @@
       };
 
       const BROKER_URLS = [
-        'wss://mqtt.eclipseprojects.io:443/mqtt',
-        'wss://broker.emqx.io:8084/mqtt'
+        'wss://broker.emqx.io:8084/mqtt',
+        'wss://broker.hivemq.com:8884/mqtt'
       ];
 
       /* ---------- Safe Storage Helpers ---------- */
@@ -1146,8 +1147,13 @@
           id: 'P_' + randomId(8),
           roomCode: roomCode || '',
           name: '',
+          joining: false,
+          joinStartedAt: 0,
+          joinRetries: 0,
+          showJoinDiag: false,
           joined: false,
           joinError: '',
+          lastStateTs: 0,
           station: 0,
           revealed: { 1: false, 2: false, 3: false },
           ack: { 1: false, 2: false, 3: false },
@@ -1172,11 +1178,27 @@
         safeSet('dissonanz_host_v1', JSON.stringify(app.host));
       }
 
-      /* ---------- Multi-Transport Networking (Local Bus + BroadcastChannel + MQTT over WSS) ---------- */
+      /* ---------- Triple-Redundant Networking (Port-443 WSS/HTTPS + PeerJS + MQTT WSS + Local) ---------- */
       const seenMsgIds = new Set();
       let bcChannel = null;
       const mqttClients = [];
       const subscribedRoomsByClient = new WeakMap();
+
+      // Port-443 HTTPS/WSS Relay (ntfy.sh - pierces strict firewalls where 8084/UDP are blocked)
+      let ntfyWs = null;
+      let ntfyRoom = '';
+      let ntfyConnected = false;
+      let ntfyReconnectTimer = null;
+
+      // PeerJS WebRTC DataChannel (Port-443 signaling)
+      let hostPeer = null;
+      let hostPeerRoom = '';
+      const hostPeerConns = [];
+      let playerPeer = null;
+      let playerPeerConn = null;
+      let playerPeerTargetRoom = '';
+      let peerConnected = false;
+
       let retryTimer = null;
 
       function makeEnvelope(type, roomCode, payload) {
@@ -1202,15 +1224,190 @@
       }
 
       function updateNetStatus() {
-        const anyOnline = mqttClients.some(function (c) { return c && c.connected; });
+        const mqttOk = mqttClients.some(function (c) { return c && c.connected; });
+        const anyOnline = mqttOk || ntfyConnected || peerConnected;
         app.netStatus = anyOnline ? 'online' : 'local';
         renderTopbar();
       }
 
+      function onTransportReady() {
+        updateNetStatus();
+        if (app.mode === 'host') {
+          broadcastHostState();
+        }
+        const p = app.player;
+        if ((p.joining || p.joined) && p.roomCode && p.name) {
+          dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', p.roomCode, {
+            id: p.id,
+            name: p.name
+          }));
+        }
+      }
+
+      /* 1. Port-443 Native WebSocket + HTTPS Simple-POST Relay */
+      function syncNtfyRelay(code) {
+        const clean = (code || '').toUpperCase().trim();
+        if (!clean || typeof WebSocket === 'undefined') return;
+        if (ntfyWs && ntfyRoom === clean && (ntfyWs.readyState === WebSocket.OPEN || ntfyWs.readyState === WebSocket.CONNECTING)) {
+          return;
+        }
+        if (ntfyReconnectTimer) {
+          clearTimeout(ntfyReconnectTimer);
+          ntfyReconnectTimer = null;
+        }
+        if (ntfyWs) {
+          try { ntfyWs.onclose = null; ntfyWs.close(); } catch (e) { /* ignore */ }
+          ntfyWs = null;
+        }
+        ntfyRoom = clean;
+        ntfyConnected = false;
+
+        const topic = 'diss_live_v3_' + clean.toLowerCase();
+        try {
+          const ws = new WebSocket('wss://ntfy.sh/' + topic + '/ws?since=20m');
+          ntfyWs = ws;
+
+          ws.onopen = function () {
+            if (ntfyWs !== ws) return;
+            ntfyConnected = true;
+            onTransportReady();
+          };
+
+          ws.onmessage = function (ev) {
+            if (!ev || !ev.data) return;
+            try {
+              const outer = JSON.parse(ev.data);
+              if (outer && outer.event === 'message' && outer.message) {
+                const inner = JSON.parse(outer.message);
+                handleIncomingEnvelope(inner);
+              }
+            } catch (e) {
+              /* ignore non-envelope */
+            }
+          };
+
+          ws.onerror = function () {
+            updateNetStatus();
+          };
+
+          ws.onclose = function () {
+            if (ntfyWs !== ws) return;
+            ntfyConnected = false;
+            ntfyWs = null;
+            updateNetStatus();
+            ntfyReconnectTimer = setTimeout(function () {
+              const active = getActiveRoomCode();
+              if (active) syncNtfyRelay(active);
+            }, 4000);
+          };
+        } catch (e) {
+          updateNetStatus();
+        }
+      }
+
+      function publishNtfy(envelope, serialized) {
+        if (!envelope.roomCode || typeof fetch === 'undefined') return;
+        const topic = 'diss_live_v3_' + envelope.roomCode.toLowerCase();
+        try {
+          fetch('about:invalid#zPythonSafez' + topic, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+            body: serialized
+          }).catch(function () {});
+        } catch (e) { /* ignore */ }
+      }
+
+      /* 2. PeerJS WebRTC over Port-443 Signaling */
+      function syncPeerJs() {
+        if (typeof window.Peer === 'undefined') return;
+        const code = (getActiveRoomCode() || '').toUpperCase().trim();
+        if (!code) return;
+
+        if (app.mode === 'host') {
+          const desiredPeerId = 'diss-v3-host-' + code.toLowerCase();
+          if (hostPeer && hostPeerRoom === code && !hostPeer.destroyed) return;
+          if (hostPeer) {
+            try { hostPeer.destroy(); } catch (e) { /* ignore */ }
+            hostPeer = null;
+            hostPeerConns.length = 0;
+          }
+          hostPeerRoom = code;
+          try {
+            const p = new window.Peer(desiredPeerId);
+            hostPeer = p;
+            p.on('open', function () {
+              peerConnected = true;
+              onTransportReady();
+            });
+            p.on('connection', function (conn) {
+              hostPeerConns.push(conn);
+              conn.on('open', function () {
+                try {
+                  conn.send(makeEnvelope('HOST_STATE', app.host.roomCode, buildPublicState()));
+                } catch (e) { /* ignore */ }
+              });
+              conn.on('data', function (data) {
+                if (data && typeof data === 'object') {
+                  handleIncomingEnvelope(data);
+                } else if (typeof data === 'string') {
+                  try { handleIncomingEnvelope(JSON.parse(data)); } catch (e) { /* ignore */ }
+                }
+              });
+            });
+            p.on('error', function () { updateNetStatus(); });
+            p.on('disconnected', function () {
+              peerConnected = false;
+              updateNetStatus();
+            });
+          } catch (e) { /* ignore */ }
+        } else {
+          if (!playerPeer || playerPeer.destroyed) {
+            try {
+              playerPeer = new window.Peer();
+              playerPeer.on('open', function () {
+                connectPlayerToHostPeer(code);
+              });
+              playerPeer.on('error', function () { updateNetStatus(); });
+            } catch (e) { return; }
+          } else if (playerPeer.open) {
+            connectPlayerToHostPeer(code);
+          }
+        }
+      }
+
+      function connectPlayerToHostPeer(code) {
+        if (!playerPeer || !playerPeer.open || !code) return;
+        if (playerPeerConn && playerPeerConn.open && playerPeerTargetRoom === code) return;
+        playerPeerTargetRoom = code;
+        try {
+          const conn = playerPeer.connect('diss-v3-host-' + code.toLowerCase(), { reliable: true });
+          playerPeerConn = conn;
+          conn.on('open', function () {
+            peerConnected = true;
+            onTransportReady();
+          });
+          conn.on('data', function (data) {
+            if (data && typeof data === 'object') {
+              handleIncomingEnvelope(data);
+            } else if (typeof data === 'string') {
+              try { handleIncomingEnvelope(JSON.parse(data)); } catch (e) { /* ignore */ }
+            }
+          });
+          conn.on('close', function () {
+            peerConnected = false;
+            updateNetStatus();
+          });
+          conn.on('error', function () {
+            peerConnected = false;
+            updateNetStatus();
+          });
+        } catch (e) { /* ignore */ }
+      }
+
+      /* 3. MQTT over Secure WebSockets */
       function connectMqttAll() {
         if (typeof window.mqtt === 'undefined') {
-          app.netStatus = 'local';
-          renderTopbar();
+          updateNetStatus();
           return;
         }
 
@@ -1225,11 +1422,8 @@
             mqttClients.push(client);
 
             client.on('connect', function () {
-              updateNetStatus();
               syncMqttSubscription();
-              if (app.mode === 'host') {
-                broadcastHostState();
-              }
+              onTransportReady();
             });
 
             client.on('message', function (_topic, message) {
@@ -1258,23 +1452,26 @@
         setupBroadcastChannel(code);
         if (!code) return;
 
+        syncNtfyRelay(code);
+        syncPeerJs();
+
         mqttClients.forEach(function (client) {
           if (!client || !client.connected) return;
           const prev = subscribedRoomsByClient.get(client);
           if (prev === code) return;
           if (prev) {
             try {
-              client.unsubscribe('dissonanz_sem_v2/' + prev + '/state');
-              client.unsubscribe('dissonanz_sem_v2/' + prev + '/cmd');
+              client.unsubscribe('dissonanz_sem_v3/' + prev + '/state');
+              client.unsubscribe('dissonanz_sem_v3/' + prev + '/cmd');
             } catch (e) { /* ignore */ }
           }
           subscribedRoomsByClient.set(client, code);
-          client.subscribe('dissonanz_sem_v2/' + code + '/state', { qos: 0 });
-          client.subscribe('dissonanz_sem_v2/' + code + '/cmd', { qos: 0 });
+          client.subscribe('dissonanz_sem_v3/' + code + '/state', { qos: 0 });
+          client.subscribe('dissonanz_sem_v3/' + code + '/cmd', { qos: 0 });
         });
       }
 
-      function dispatchEnvelope(channelKind, envelope) {
+      function dispatchEnvelope(channelKind, envelope, skipExternalRelay) {
         // 1. In-page direct delivery (supports Host <-> Simulator & mode switching)
         handleIncomingEnvelope(envelope);
 
@@ -1283,22 +1480,37 @@
           try { bcChannel.postMessage(envelope); } catch (e) { /* ignore */ }
         }
 
-        // 3. Cross-device WebSocket MQTT across redundant brokers (deduplicated via msgId)
-        if (envelope.roomCode) {
-          const topic = 'dissonanz_sem_v2/' + envelope.roomCode + '/' + channelKind;
-          const opts = channelKind === 'state' ? { qos: 0, retain: true } : { qos: 0 };
-          const serialized = JSON.stringify(envelope);
-          mqttClients.forEach(function (client) {
-            if (client && client.connected) {
-              try { client.publish(topic, serialized, opts); } catch (e) { /* ignore */ }
+        if (!envelope.roomCode || skipExternalRelay) return;
+        const serialized = JSON.stringify(envelope);
+
+        // 3. PeerJS WebRTC DataChannel
+        if (app.mode === 'host') {
+          hostPeerConns.forEach(function (conn) {
+            if (conn && conn.open) {
+              try { conn.send(envelope); } catch (e) { /* ignore */ }
             }
           });
+        } else if (playerPeerConn && playerPeerConn.open) {
+          try { playerPeerConn.send(envelope); } catch (e) { /* ignore */ }
         }
+
+        // 4. Cross-device WebSocket MQTT across redundant brokers
+        const topic = 'dissonanz_sem_v3/' + envelope.roomCode + '/' + channelKind;
+        const opts = channelKind === 'state' ? { qos: 0, retain: true } : { qos: 0 };
+        mqttClients.forEach(function (client) {
+          if (client && client.connected) {
+            try { client.publish(topic, serialized, opts); } catch (e) { /* ignore */ }
+          }
+        });
+
+        // 5. Port-443 HTTPS Relay (pierces firewalls blocking MQTT ports & UDP)
+        publishNtfy(envelope, serialized);
       }
 
       function buildPublicState() {
         const players = Object.values(app.host.players);
         return {
+          ts: Date.now(),
           roomCode: app.host.roomCode,
           station: app.host.station,
           revealed: app.host.revealed,
@@ -1372,10 +1584,24 @@
         if (!pub || !client.roomCode) return;
         if (pub.roomCode !== client.roomCode.toUpperCase().trim()) return;
 
-        if (pub.joinedIds && pub.joinedIds.indexOf(client.id) !== -1) {
+        // Ignore older replayed state snapshots
+        if (pub.ts && client.lastStateTs && pub.ts < client.lastStateTs) return;
+        if (pub.ts) client.lastStateTs = pub.ts;
+
+        const isListedInHost = pub.joinedIds && pub.joinedIds.indexOf(client.id) !== -1;
+        if (isListedInHost) {
           client.joined = true;
+          client.joining = false;
+          client.showJoinDiag = false;
           client.joinError = '';
+        } else if (client.joined && client.name) {
+          // Host restarted or missed join -> re-announce automatically
+          dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', client.roomCode, {
+            id: client.id,
+            name: client.name
+          }));
         }
+
         client.station = pub.station;
         client.revealed = pub.revealed || { 1: false, 2: false, 3: false };
         if (pub.submittedIds) {
@@ -1385,7 +1611,7 @@
         }
       }
 
-      function sendJoinFromClient(client) {
+      function sendJoinFromClient(client, isSim) {
         const cleanRoom = (client.roomCode || '').toUpperCase().trim();
         const cleanName = (client.name || '').trim();
         if (cleanRoom.length < 4) {
@@ -1401,26 +1627,25 @@
         client.roomCode = cleanRoom;
         client.name = cleanName;
         client.joinError = '';
-        syncMqttSubscription();
+        client.joining = true;
+        client.joinStartedAt = Date.now();
+        client.joinRetries = 0;
+        client.showJoinDiag = false;
+
+        if (!isSim) {
+          syncMqttSubscription();
+          connectPlayerToHostPeer(cleanRoom);
+        }
 
         const env = makeEnvelope('PLAYER_JOIN', cleanRoom, {
           id: client.id,
           name: cleanName
         });
-        dispatchEnvelope('cmd', env);
-
-        // If connecting to remote host over network, mark optimistically joined once acked or within 600ms if waiting
-        setTimeout(function () {
-          if (!client.joined && app.mode === 'player') {
-            // Re-send join once in case subscription just opened
-            dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', cleanRoom, { id: client.id, name: cleanName }));
-            client.joined = true;
-            renderAll();
-          }
-        }, 550);
+        dispatchEnvelope('cmd', env, Boolean(isSim));
+        renderAll();
       }
 
-      function submitRoundFromClient(client, round, data) {
+      function submitRoundFromClient(client, round, data, isSim) {
         client.submittedLocal[round] = true;
         const env = makeEnvelope('PLAYER_SUBMIT', client.roomCode, {
           id: client.id,
@@ -1428,14 +1653,31 @@
           round: round,
           data: data
         });
-        dispatchEnvelope('cmd', env);
+        dispatchEnvelope('cmd', env, Boolean(isSim));
         renderAll();
       }
 
-      // Automatic background delivery retry for reliability on classroom Wi-Fi / 5G
+      // Automatic background delivery retry for Join & Submissions across classroom Wi-Fi / 5G
       retryTimer = setInterval(function () {
-        [app.player, app.simPlayer].forEach(function (c) {
+        const p = app.player;
+        if (p.joining && !p.joined && p.roomCode && p.name) {
+          p.joinRetries = (p.joinRetries || 0) + 1;
+          if (Date.now() - p.joinStartedAt > 5000 && !p.showJoinDiag) {
+            p.showJoinDiag = true;
+            renderAll();
+          }
+          if (p.joinRetries <= 8) {
+            connectPlayerToHostPeer(p.roomCode);
+            dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', p.roomCode, {
+              id: p.id,
+              name: p.name
+            }));
+          }
+        }
+
+        [app.player, app.simPlayer].forEach(function (c, idx) {
           if (!c.joined || !c.roomCode) return;
+          const isSim = idx === 1;
           [1, 2, 3].forEach(function (r) {
             if (c.submittedLocal[r] && !c.ack[r]) {
               let payloadData = null;
@@ -1454,12 +1696,12 @@
                   name: c.name || 'Gast',
                   round: r,
                   data: payloadData
-                }));
+                }), isSim);
               }
             }
           });
         });
-      }, 3000);
+      }, 3500);
 
       /* ---------- Calculations & Experiment Analytics ---------- */
       function computeBrehmPair(pre) {
@@ -2221,6 +2463,22 @@
       /* ---------- Player View Rendering (reused for Smartphone & Embedded Test-Handy) ---------- */
       function renderPlayerSurface(client, scopePrefix) {
         if (!client.joined) {
+          const btnLabel = client.joining
+            ? 'Verbinde mit Raum ' + escapeHtml(client.roomCode) + ' … (Erneut senden)'
+            : 'Jetzt beitreten';
+
+          let diagHtml = '';
+          if (client.joining && client.showJoinDiag) {
+            diagHtml = '<div style="margin-top:14px;padding:12px;border-radius:var(--radius-sm);background:var(--amber-soft);border:1px solid #f59e0b;font-size:0.82rem;color:var(--ink);line-height:1.45;">' +
+              '<strong>Noch keine Rückmeldung vom Host für Raum „' + escapeHtml(client.roomCode) + '“.</strong><br>' +
+              'Bitte kurz prüfen:<br>' +
+              '1. Ist auf deinem Laptop wirklich die veröffentlichte <strong>GitHub-Pages-Seite</strong> offen (nicht nur die Vorschau hier im Chat)?<br>' +
+              '2. Steht oben links auf dem Laptop exakt derselbe Raum-Code <strong>' + escapeHtml(client.roomCode) + '</strong>?' +
+            '</div>';
+          } else if (client.joining) {
+            diagHtml = '<p style="margin:10px 0 0 0;font-size:0.82rem;color:var(--brand);font-weight:600;text-align:center;">Anmeldung gesendet – warte auf Bestätigung vom Host-Laptop…</p>';
+          }
+
           return '<div class="player-card">' +
             '<span class="eyebrow">Teilnahme per Smartphone</span>' +
             '<h2 style="margin:0 0 8px 0;font-size:1.3rem;">Dem Experiment beitreten</h2>' +
@@ -2238,7 +2496,8 @@
 
             (client.joinError ? '<p style="color:var(--tension);font-size:0.84rem;font-weight:600;margin:0 0 12px 0;">' + escapeHtml(client.joinError) + '</p>' : '') +
 
-            '<button type="button" class="btn btn-primary" style="width:100%;" data-action="client-join" data-scope="' + scopePrefix + '">Jetzt beitreten</button>' +
+            '<button type="button" class="btn btn-primary" style="width:100%;" data-action="client-join" data-scope="' + scopePrefix + '">' + btnLabel + '</button>' +
+            diagHtml +
           '</div>';
         }
 
@@ -2732,7 +2991,7 @@
 
         if (action === 'client-join') {
           const client = getClientByScope(scope);
-          sendJoinFromClient(client);
+          sendJoinFromClient(client, scope === 'sim');
           return;
         }
 
@@ -2754,7 +3013,7 @@
 
         if (action === 'submit-r1') {
           const client = getClientByScope(scope);
-          submitRoundFromClient(client, 1, client.draftR1);
+          submitRoundFromClient(client, 1, client.draftR1, scope === 'sim');
           return;
         }
 
@@ -2768,7 +3027,7 @@
 
         if (action === 'submit-r2') {
           const client = getClientByScope(scope);
-          submitRoundFromClient(client, 2, client.draftR2);
+          submitRoundFromClient(client, 2, client.draftR2, scope === 'sim');
           return;
         }
 
@@ -2816,7 +3075,7 @@
             chosen: client.draftR3.chosen,
             rejected: client.draftR3.rejected,
             post: client.draftR3.post
-          });
+          }, scope === 'sim');
           return;
         }
       });
@@ -2835,7 +3094,7 @@
           const scope = t.getAttribute('data-scope');
           const client = getClientByScope(scope);
           client[t.getAttribute('data-client-input')] = t.value;
-          sendJoinFromClient(client);
+          sendJoinFromClient(client, scope === 'sim');
         }
       });
 
@@ -2844,6 +3103,7 @@
       renderAll();
 
       window.addEventListener('load', function () {
+        syncMqttSubscription();
         connectMqttAll();
         // Re-render once deferred QR library is ready
         renderAll();
