@@ -1,0 +1,2854 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dissonanz Live – Interaktives Seminar-Experiment</title>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" defer></script>
+  <style>
+    :root {
+      --bg: #f6f5f0;
+      --surface: #ffffff;
+      --surface-subtle: #efede6;
+      --border: #dfdcd2;
+      --border-strong: #c8c3b6;
+      --ink: #17191e;
+      --muted: #5a5f6b;
+      --brand: #2643e9;
+      --brand-soft: #ebefff;
+      --brand-ink: #ffffff;
+      --tension: #dc4c2f;
+      --tension-soft: #fdece8;
+      --harmony: #13795b;
+      --harmony-soft: #e6f5ef;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --radius-sm: 8px;
+      --radius: 14px;
+      --radius-lg: 20px;
+      --shadow-sm: 0 1px 2px rgba(23, 25, 30, 0.05);
+      --shadow: 0 6px 20px rgba(23, 25, 30, 0.07), 0 1px 3px rgba(23, 25, 30, 0.05);
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+      --space-10: 40px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font);
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input {
+      font: inherit;
+    }
+
+    /* Top Shell */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: var(--space-3) var(--space-6);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-4);
+      flex-wrap: wrap;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+    }
+
+    .logo-mark {
+      width: 36px;
+      height: 36px;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .logo-circle {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      mix-blend-mode: multiply;
+    }
+
+    .logo-circle.a {
+      top: 2px;
+      left: 2px;
+      background: rgba(38, 67, 233, 0.88);
+    }
+
+    .logo-circle.b {
+      bottom: 2px;
+      right: 2px;
+      background: rgba(220, 76, 47, 0.88);
+    }
+
+    .brand-title {
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+      margin: 0;
+    }
+
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--amber);
+    }
+
+    .status-dot.online {
+      background: var(--harmony);
+    }
+
+    .room-badge-top {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.04em;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+      text-decoration: none;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn:focus-visible, input:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 0.82rem;
+    }
+
+    .btn-lg {
+      padding: 14px 24px;
+      font-size: 1.02rem;
+      border-radius: 10px;
+    }
+
+    .btn-primary {
+      background: var(--brand);
+      color: var(--brand-ink);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #1d35c4;
+    }
+
+    .btn-tension {
+      background: var(--tension);
+      color: #ffffff;
+    }
+
+    .btn-tension:hover:not(:disabled) {
+      background: #c23d22;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-subtle);
+    }
+
+    .btn-active-toggle {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: var(--ink);
+    }
+
+    /* Layout Workspace */
+    .workspace {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: var(--space-6);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-6);
+      align-items: start;
+    }
+
+    .workspace.with-simulator {
+      grid-template-columns: minmax(0, 1fr) 370px;
+    }
+
+    @media (max-width: 1024px) {
+      .workspace.with-simulator {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .workspace {
+        padding: var(--space-4);
+      }
+    }
+
+    /* Station Stepper */
+    .stepper {
+      display: flex;
+      gap: var(--space-2);
+      overflow-x: auto;
+      padding-bottom: var(--space-2);
+      margin-bottom: var(--space-5);
+    }
+
+    .step-tab {
+      flex: 1;
+      min-width: 145px;
+      text-align: left;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .step-tab:hover {
+      border-color: var(--border-strong);
+    }
+
+    .step-tab.active {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+    }
+
+    .step-num {
+      display: block;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .step-tab.active .step-num {
+      color: var(--brand);
+    }
+
+    .step-label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--ink);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Cards & Typography */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      padding: var(--space-8);
+    }
+
+    @media (max-width: 640px) {
+      .card {
+        padding: var(--space-5);
+      }
+    }
+
+    .eyebrow {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--brand);
+      background: var(--brand-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: var(--space-3);
+    }
+
+    .eyebrow.tension {
+      color: var(--tension);
+      background: var(--tension-soft);
+    }
+
+    .eyebrow.harmony {
+      color: var(--harmony);
+      background: var(--harmony-soft);
+    }
+
+    .hero-title {
+      font-size: clamp(1.6rem, 2.8vw, 2.25rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      margin: 0 0 var(--space-3) 0;
+    }
+
+    .lead {
+      font-size: 1.06rem;
+      color: var(--muted);
+      margin: 0 0 var(--space-6) 0;
+      max-width: 760px;
+    }
+
+    /* Speaker Notes Banner */
+    .speaker-note {
+      background: #1e222b;
+      color: #f3f4f6;
+      border-radius: var(--radius);
+      padding: var(--space-4) var(--space-5);
+      margin-bottom: var(--space-5);
+      font-size: 0.92rem;
+      border-left: 4px solid var(--brand);
+    }
+
+    .speaker-note strong {
+      color: #93adff;
+      display: block;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+
+    /* Lobby Grid */
+    .lobby-grid {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: var(--space-8);
+      align-items: start;
+    }
+
+    @media (max-width: 820px) {
+      .lobby-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .qr-panel {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: var(--space-5);
+      text-align: center;
+    }
+
+    .qr-frame {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: var(--space-4);
+      width: 220px;
+      height: 220px;
+      margin: 0 auto var(--space-4) auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qr-frame svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .code-display {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 8px 14px;
+      display: inline-block;
+      margin-bottom: var(--space-2);
+    }
+
+    .url-config-box {
+      margin-top: var(--space-4);
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: var(--space-3);
+    }
+
+    .url-config-box label {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .text-input {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.9rem;
+    }
+
+    .roster-box {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: var(--space-5);
+      min-height: 180px;
+      margin-bottom: var(--space-5);
+    }
+
+    .roster-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: var(--space-3);
+      gap: var(--space-2);
+    }
+
+    .player-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
+
+    .player-chip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: var(--space-6) var(--space-4);
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    /* Action Bar & Progress */
+    .stage-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--space-4);
+      padding: var(--space-4) var(--space-5);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: var(--space-6);
+    }
+
+    .vote-counter {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+    }
+
+    .vote-number {
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: var(--brand);
+    }
+
+    /* Results Grids & Charts */
+    .results-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: var(--space-4);
+      margin-bottom: var(--space-6);
+    }
+
+    .metric-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: var(--space-5);
+    }
+
+    .metric-card h3 {
+      margin: 0 0 var(--space-3) 0;
+      font-size: 1rem;
+    }
+
+    .bar-group {
+      margin-bottom: var(--space-3);
+    }
+
+    .bar-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+
+    .bar-track {
+      height: 12px;
+      background: #e2dfd7;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.45s ease;
+    }
+
+    .bar-fill.brand {
+      background: var(--brand);
+    }
+
+    .bar-fill.tension {
+      background: var(--tension);
+    }
+
+    .bar-fill.harmony {
+      background: var(--harmony);
+    }
+
+    .dissonance-callout {
+      margin-top: var(--space-3);
+      padding-top: var(--space-3);
+      border-top: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--ink);
+    }
+
+    .theory-panel {
+      background: linear-gradient(135deg, #f3f5ff 0%, #fff5f2 100%);
+      border: 1px solid #d5dcf7;
+      border-radius: var(--radius);
+      padding: var(--space-6);
+      margin-top: var(--space-5);
+    }
+
+    .theory-panel h3 {
+      margin: 0 0 var(--space-2) 0;
+      font-size: 1.15rem;
+    }
+
+    .theory-panel p {
+      margin: 0;
+      color: var(--ink);
+    }
+
+    .brehm-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: var(--space-4);
+      margin-bottom: var(--space-5);
+    }
+
+    .delta-big {
+      font-size: 2.2rem;
+      font-weight: 800;
+      line-height: 1.1;
+      margin: var(--space-2) 0;
+    }
+
+    .delta-big.pos {
+      color: var(--harmony);
+    }
+
+    .delta-big.neg {
+      color: var(--tension);
+    }
+
+    .delta-big.brand {
+      color: var(--brand);
+    }
+
+    .footer-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-3);
+      margin-top: var(--space-6);
+      padding-top: var(--space-5);
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    /* Smartphone View & Simulator */
+    .phone-simulator-shell {
+      background: #1c1f26;
+      border-radius: 30px;
+      padding: 14px;
+      box-shadow: 0 16px 36px rgba(17, 20, 26, 0.22);
+      position: sticky;
+      top: 76px;
+    }
+
+    .phone-sim-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #d1d5db;
+      font-size: 0.78rem;
+      padding: 2px 8px 10px 8px;
+    }
+
+    .phone-screen {
+      background: var(--bg);
+      border-radius: 20px;
+      padding: var(--space-4);
+      min-height: 540px;
+      max-height: 76vh;
+      overflow-y: auto;
+    }
+
+    .player-standalone-wrap {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: var(--space-4);
+    }
+
+    .player-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: var(--space-5);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: var(--space-4);
+    }
+
+    .scale-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-top: var(--space-2);
+    }
+
+    .scale-row-10 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-top: var(--space-2);
+    }
+
+    .choice-pill {
+      padding: 10px 4px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .choice-pill.selected {
+      background: var(--brand);
+      color: #ffffff;
+      border-color: var(--brand);
+    }
+
+    .yn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-2);
+      margin-top: var(--space-2);
+    }
+
+    .option-block {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      margin-bottom: var(--space-2);
+      cursor: pointer;
+      font-size: 0.9rem;
+      line-height: 1.4;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    .option-block:hover {
+      background: var(--surface-subtle);
+    }
+
+    .option-block.selected {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+      font-weight: 600;
+    }
+
+    .question-item {
+      padding-bottom: var(--space-4);
+      margin-bottom: var(--space-4);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .question-item:last-child {
+      border-bottom: none;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .question-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin: 0 0 4px 0;
+    }
+
+    .question-hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .feedback-box {
+      border-radius: var(--radius-sm);
+      padding: var(--space-4);
+      background: var(--brand-soft);
+      border: 1px solid #cad4ff;
+      font-size: 0.9rem;
+      margin-top: var(--space-3);
+    }
+
+    .recap-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      margin-top: var(--space-3);
+    }
+
+    .recap-item {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: var(--space-3) var(--space-4);
+    }
+
+    .recap-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: var(--space-2);
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+
+    .recap-title {
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--ink);
+    }
+
+    .mini-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .mini-badge.tension {
+      background: var(--tension-soft);
+      border-color: #f5bfb3;
+      color: var(--tension);
+    }
+
+    .mini-badge.harmony {
+      background: var(--harmony-soft);
+      border-color: #b2e2d2;
+      color: var(--harmony);
+    }
+
+    .mini-badge.brand {
+      background: var(--brand-soft);
+      border-color: #c5d1ff;
+      color: var(--brand);
+    }
+
+    .recap-meta {
+      font-size: 0.83rem;
+      color: var(--ink);
+      margin: 4px 0;
+    }
+
+    .recap-quote {
+      margin: 6px 0;
+      padding: 8px 10px;
+      background: var(--surface);
+      border-left: 3px solid var(--brand);
+      border-radius: 4px;
+      font-size: 0.84rem;
+      color: var(--ink);
+    }
+
+    .recap-explain {
+      margin: 6px 0 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .score-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.83rem;
+      margin-bottom: 6px;
+    }
+
+    .score-row.highlight-chosen {
+      border-color: #b2e2d2;
+      background: var(--harmony-soft);
+    }
+
+    .score-row.highlight-rejected {
+      border-color: #f5bfb3;
+      background: var(--tension-soft);
+    }
+
+    .summary-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: var(--space-3);
+    }
+
+    .summary-kpi-cell {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .summary-kpi-val {
+      font-size: 1.1rem;
+      font-weight: 800;
+      color: var(--brand);
+      line-height: 1.2;
+    }
+
+    .summary-kpi-lbl {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .takeaway-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: var(--space-4);
+      margin: var(--space-5) 0;
+    }
+
+    .takeaway-item {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: var(--space-5);
+    }
+
+    .takeaway-item h4 {
+      margin: 0 0 6px 0;
+      font-size: 1rem;
+    }
+
+    .takeaway-item p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .quote-banner {
+      background: var(--ink);
+      color: #ffffff;
+      border-radius: var(--radius);
+      padding: var(--space-6);
+      font-size: 1.15rem;
+      font-weight: 600;
+      text-align: center;
+      margin-top: var(--space-5);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="logo-mark" aria-hidden="true">
+          <span class="logo-circle a"></span>
+          <span class="logo-circle b"></span>
+        </div>
+        <div>
+          <p class="brand-title">Dissonanz Live</p>
+          <p class="brand-sub">Wirtschaftspsychologie · WI Sales &amp; Consulting (10–15 Min.)</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls" id="topbarControls"></div>
+    </div>
+  </header>
+
+  <main id="appRoot"></main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ---------- Constants & Seminar Content ---------- */
+      const TOPICS_R1 = [
+        {
+          key: 'eco',
+          icon: '🔐',
+          title: 'Datenschutz & IT-Bewusstsein',
+          valuePrompt: 'Als IT-/WI-Studierende*r sind mir Datenschutz und digitale Selbstbestimmung persönlich wichtig.',
+          actionPrompt: 'In den letzten 4 Wochen habe ich aus Bequemlichkeit Cookie-Banner/AGBs blind mit „Alle akzeptieren“ weggeklickt oder datenhungrige Apps ohne Prüfung genutzt.'
+        },
+        {
+          key: 'spend',
+          icon: '💡',
+          title: 'Rationale Kaufentscheidung',
+          valuePrompt: 'Ich kaufe Technik und Alltagsprodukte rational nach echtem Nutzen – Sales-Tricks ziehen bei mir kaum.',
+          actionPrompt: 'In den letzten 4 Wochen habe ich durch Rabatt-Aktionen, Marken-Reiz oder Impuls etwas gekauft/bestellt, das objektiv nicht nötig war.'
+        },
+        {
+          key: 'sleep',
+          icon: '🎯',
+          title: 'Fokus & Selbstmanagement',
+          valuePrompt: 'Mir ist wichtig, meine Studien- und Projektzeit fokussiert und ohne sinnlose Ablenkung zu nutzen.',
+          actionPrompt: 'In den letzten 4 Wochen habe ich trotz anstehender Uni-Aufgabe oder frühem Termin lange am Smartphone weitergescrollt oder gestreamt.'
+        }
+      ];
+
+      const CASES_R2 = [
+        {
+          key: 'case1',
+          title: 'Szenario 1 (Alltag & Konsum): Das 1.200-€-Tech-Upgrade / Pro-Abo',
+          prompt: 'Du hast dir ein teures Laptop-/Smartphone-Upgrade oder Software-Abo gegönnt, nutzt im Studienalltag aber 90 % der Profi-Funktionen gar nicht. Als Kommiliton*innen nachfragen, welcher Gedanke kommt deiner inneren Reaktion am nächsten?',
+          options: [
+            { id: 'add', strategy: 'Neue Rechtfertigung addieren', text: '„Allein die Verarbeitungsqualität, Zukunftssicherheit und der Wiederverkaufswert rechnen sich sofort!“' },
+            { id: 'trivial', strategy: 'Widerspruch verharmlosen', text: '„Auf 3 Jahre Studium heruntergerechnet ist der Aufpreis doch kaum ein Kaffee pro Woche.“' },
+            { id: 'blame', strategy: 'Äußere Umstände anführen', text: '„Für unsere Uni-Projekte kommt man an dem Ökosystem heute praktisch gar nicht mehr vorbei.“' },
+            { id: 'change', strategy: 'Verhalten / Urteil ehrlich korrigieren', text: '„Ehrlich gesagt war es überdimensioniert – ich widerrufe den Kauf bzw. kündige das Abo.“' }
+          ]
+        },
+        {
+          key: 'case2',
+          title: 'Szenario 2 (IT & Consulting): Sunk-Cost im Kundenprojekt',
+          prompt: 'Euer Projektteam hat schon 4 Wochen Arbeit in ein Beratungs- bzw. IT-Konzept gesteckt. Erste User-Tests zeigen plötzlich: Eine viel simplere Standardlösung wäre für den Kunden besser. Was schießt dir spontan durch den Kopf?',
+          options: [
+            { id: 'add', strategy: 'Neue Rechtfertigung addieren', text: '„Unsere komplexe Lösung ist dafür viel skalierbarer, falls der Kunde in 3 Jahren stark wächst!“' },
+            { id: 'trivial', strategy: 'Widerspruch verharmlosen', text: '„An die paar zusätzlichen Klicks gewöhnen sich die Mitarbeitenden in der Schulung schon.“' },
+            { id: 'blame', strategy: 'Äußere Umstände anführen', text: '„Das Kunden-Briefing am Anfang war eben ungenau – jetzt ziehen wir unseren Plan wie vereinbart durch.“' },
+            { id: 'change', strategy: 'Verhalten / Urteil ehrlich korrigieren', text: '„Bisheriger Aufwand ist versunken (Sunk Cost) – wir schwenken transparent auf die bessere Lösung um.“' }
+          ]
+        }
+      ];
+
+      const ITEMS_R3 = [
+        { key: 'A', icon: '🎧', name: 'Kabellose Noise-Cancelling-Kopfhörer fürs Studium' },
+        { key: 'B', icon: '🚆', name: '150 € Städtetrip- & Bahn-Gutschein' },
+        { key: 'C', icon: '💻', name: '150 € Tech- & KI-Pro-Tools-Guthaben nach Wahl' },
+        { key: 'D', icon: '🍽️', name: '150 € Restaurant- & Lieferdienst-Budget' }
+      ];
+
+      const SPEAKER_NOTES = {
+        0: 'Zeitplan (Min. 0–2 | Check-in): „Bevor wir Kognitive Dissonanz theoretisch definieren, testen wir in 12 Minuten live an uns selbst – als Wirtschaftsinformatiker*innen im Sales & Consulting –, ob wir wirklich so rational entscheiden, wie wir glauben. Kurz QR-Code scannen!“',
+        1: 'Zeitplan (Min. 2–5 | Runde 1): Erst abstimmen lassen (~90 Sek.), dann aufdecken! Impuls: „Gerade beim Datenschutz oder bei Sales-Tricks wissen wir es fachlich eigentlich besser – und handeln im Alltag trotzdem dagegen. Genau diese Reibung zwischen Wissen/Selbstbild und Verhalten nannte Leon Festinger 1957 Kognitive Dissonanz.“',
+        2: 'Zeitplan (Min. 5–8 | Runde 2): Nach ~90 Sek. aufdecken! Impuls: „Schaut auf Szenario 2: Genau deshalb scheitern IT- und Beratungsprojekte! Statt einen Irrweg einzugestehen, schützt unser Gehirn unser Selbstbild durch Zusatzargumente, Kleinrechnen oder Schuldzuweisung.“',
+        3: 'Zeitplan (Min. 8–12 | Runde 3 – Geheim-Experiment): Vorher NICHT verraten, was gemessen wird! Nach dem Auflösen: „Ohne eine einzige neue Produktinfo habt ihr eure gewählte Option aufgewertet und die verworfene abgewertet (Brehm, 1956). Im Sales kennen wir das als Umgang mit Buyer’s Remorse (Nachkauf-Dissonanz)!“',
+        4: 'Zeitplan (Min. 12–14 | Fazit & Brücke zur Wirtschaftspsychologie): „Ob beim eigenen Smartphone-Kauf, im After-Sales-Management mit Kunden oder im Change-Projekt beim Consulting: Kognitive Dissonanz steuert täglich, wie Menschen Entscheidungen im Nachhinein verteidigen.“'
+      };
+
+      const BROKER_URLS = [
+        'wss://mqtt.eclipseprojects.io:443/mqtt',
+        'wss://broker.emqx.io:8084/mqtt'
+      ];
+
+      /* ---------- Safe Storage Helpers ---------- */
+      function safeGet(key) {
+        try { return sessionStorage.getItem(key); } catch (e) { return null; }
+      }
+      function safeSet(key, val) {
+        try { sessionStorage.setItem(key, val); } catch (e) { /* sandboxed */ }
+      }
+
+      function randomId(len) {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < len; i++) {
+          out += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return out;
+      }
+
+      /* ---------- URL Detection ---------- */
+      const urlParams = new URLSearchParams(window.location.search);
+      const initialJoinRoom = (urlParams.get('room') || '').toUpperCase().trim();
+
+      function isRealHostedUrl() {
+        const proto = window.location.protocol;
+        const href = window.location.href || '';
+        return (proto === 'http:' || proto === 'https:') &&
+          !href.startsWith('about:') &&
+          !href.includes('srcdoc');
+      }
+
+      function getDefaultBaseUrl() {
+        if (isRealHostedUrl()) {
+          return window.location.origin + window.location.pathname;
+        }
+        return '';
+      }
+
+      /* ---------- Application State ---------- */
+      const savedHostJson = safeGet('dissonanz_host_v1');
+      let parsedHost = null;
+      if (savedHostJson) {
+        try { parsedHost = JSON.parse(savedHostJson); } catch (e) { parsedHost = null; }
+      }
+
+      const app = {
+        mode: initialJoinRoom ? 'player' : 'host', // 'host' | 'player'
+        showSimulator: false,
+        showNotes: false,
+        confirmReset: false,
+        copiedLink: false,
+        netStatus: 'connecting', // 'online' | 'local' | 'connecting'
+        customBaseUrl: getDefaultBaseUrl(),
+
+        host: parsedHost || {
+          roomCode: randomId(5),
+          station: 0,
+          revealed: { 1: false, 2: false, 3: false },
+          players: {}
+        },
+
+        // Standalone player state (when opened on smartphone via QR or switched to player mode)
+        player: createFreshPlayerClient(initialJoinRoom),
+
+        // Embedded Test-Handy state (for quick dry-run right next to Host screen)
+        simPlayer: createFreshPlayerClient('')
+      };
+
+      app.simPlayer.roomCode = app.host.roomCode;
+
+      function createFreshPlayerClient(roomCode) {
+        return {
+          id: 'P_' + randomId(8),
+          roomCode: roomCode || '',
+          name: '',
+          joined: false,
+          joinError: '',
+          station: 0,
+          revealed: { 1: false, 2: false, 3: false },
+          ack: { 1: false, 2: false, 3: false },
+          draftR1: {
+            values: { eco: null, sleep: null, spend: null },
+            actions: { eco: null, sleep: null, spend: null }
+          },
+          draftR2: { case1: null, case2: null },
+          draftR3: {
+            step: 'pre', // 'pre' | 'choice' | 'post' | 'done'
+            pre: { A: null, B: null, C: null, D: null },
+            pair: null,
+            chosen: null,
+            rejected: null,
+            post: { A: null, B: null, C: null, D: null }
+          },
+          submittedLocal: { 1: false, 2: false, 3: false }
+        };
+      }
+
+      function persistHost() {
+        safeSet('dissonanz_host_v1', JSON.stringify(app.host));
+      }
+
+      /* ---------- Multi-Transport Networking (Local Bus + BroadcastChannel + MQTT over WSS) ---------- */
+      const seenMsgIds = new Set();
+      let bcChannel = null;
+      const mqttClients = [];
+      const subscribedRoomsByClient = new WeakMap();
+      let retryTimer = null;
+
+      function makeEnvelope(type, roomCode, payload) {
+        return {
+          msgId: randomId(12) + '_' + Date.now(),
+          type: type,
+          roomCode: (roomCode || '').toUpperCase().trim(),
+          payload: payload
+        };
+      }
+
+      function setupBroadcastChannel(roomCode) {
+        if (typeof BroadcastChannel === 'undefined' || !roomCode) return;
+        try {
+          if (bcChannel) bcChannel.close();
+          bcChannel = new BroadcastChannel('dissonanz_room_' + roomCode);
+          bcChannel.onmessage = function (ev) {
+            if (ev && ev.data) handleIncomingEnvelope(ev.data);
+          };
+        } catch (e) {
+          /* ignore */
+        }
+      }
+
+      function updateNetStatus() {
+        const anyOnline = mqttClients.some(function (c) { return c && c.connected; });
+        app.netStatus = anyOnline ? 'online' : 'local';
+        renderTopbar();
+      }
+
+      function connectMqttAll() {
+        if (typeof window.mqtt === 'undefined') {
+          app.netStatus = 'local';
+          renderTopbar();
+          return;
+        }
+
+        BROKER_URLS.forEach(function (url, idx) {
+          try {
+            const client = window.mqtt.connect(url, {
+              connectTimeout: 6000,
+              reconnectPeriod: 4500,
+              clean: true,
+              clientId: 'diss_' + idx + '_' + randomId(8)
+            });
+            mqttClients.push(client);
+
+            client.on('connect', function () {
+              updateNetStatus();
+              syncMqttSubscription();
+              if (app.mode === 'host') {
+                broadcastHostState();
+              }
+            });
+
+            client.on('message', function (_topic, message) {
+              try {
+                const data = JSON.parse(message.toString());
+                handleIncomingEnvelope(data);
+              } catch (e) {
+                /* ignore malformed */
+              }
+            });
+
+            client.on('offline', updateNetStatus);
+            client.on('error', updateNetStatus);
+          } catch (e) {
+            updateNetStatus();
+          }
+        });
+      }
+
+      function getActiveRoomCode() {
+        return app.mode === 'host' ? app.host.roomCode : app.player.roomCode;
+      }
+
+      function syncMqttSubscription() {
+        const code = (getActiveRoomCode() || '').toUpperCase().trim();
+        setupBroadcastChannel(code);
+        if (!code) return;
+
+        mqttClients.forEach(function (client) {
+          if (!client || !client.connected) return;
+          const prev = subscribedRoomsByClient.get(client);
+          if (prev === code) return;
+          if (prev) {
+            try {
+              client.unsubscribe('dissonanz_sem_v2/' + prev + '/state');
+              client.unsubscribe('dissonanz_sem_v2/' + prev + '/cmd');
+            } catch (e) { /* ignore */ }
+          }
+          subscribedRoomsByClient.set(client, code);
+          client.subscribe('dissonanz_sem_v2/' + code + '/state', { qos: 0 });
+          client.subscribe('dissonanz_sem_v2/' + code + '/cmd', { qos: 0 });
+        });
+      }
+
+      function dispatchEnvelope(channelKind, envelope) {
+        // 1. In-page direct delivery (supports Host <-> Simulator & mode switching)
+        handleIncomingEnvelope(envelope);
+
+        // 2. Same-browser tabs
+        if (bcChannel) {
+          try { bcChannel.postMessage(envelope); } catch (e) { /* ignore */ }
+        }
+
+        // 3. Cross-device WebSocket MQTT across redundant brokers (deduplicated via msgId)
+        if (envelope.roomCode) {
+          const topic = 'dissonanz_sem_v2/' + envelope.roomCode + '/' + channelKind;
+          const opts = channelKind === 'state' ? { qos: 0, retain: true } : { qos: 0 };
+          const serialized = JSON.stringify(envelope);
+          mqttClients.forEach(function (client) {
+            if (client && client.connected) {
+              try { client.publish(topic, serialized, opts); } catch (e) { /* ignore */ }
+            }
+          });
+        }
+      }
+
+      function buildPublicState() {
+        const players = Object.values(app.host.players);
+        return {
+          roomCode: app.host.roomCode,
+          station: app.host.station,
+          revealed: app.host.revealed,
+          playerCount: players.length,
+          joinedIds: players.map(function (p) { return p.id; }),
+          submittedIds: {
+            1: players.filter(function (p) { return !!p.r1; }).map(function (p) { return p.id; }),
+            2: players.filter(function (p) { return !!p.r2; }).map(function (p) { return p.id; }),
+            3: players.filter(function (p) { return !!p.r3; }).map(function (p) { return p.id; })
+          }
+        };
+      }
+
+      function broadcastHostState() {
+        persistHost();
+        const env = makeEnvelope('HOST_STATE', app.host.roomCode, buildPublicState());
+        dispatchEnvelope('state', env);
+      }
+
+      function handleIncomingEnvelope(env) {
+        if (!env || !env.msgId || seenMsgIds.has(env.msgId)) return;
+        seenMsgIds.add(env.msgId);
+
+        if (env.type === 'HOST_STATE') {
+          applyHostStateToClient(app.player, env.payload);
+          applyHostStateToClient(app.simPlayer, env.payload);
+          renderAll();
+          return;
+        }
+
+        // Host handles incoming commands if roomCode matches
+        if (env.roomCode === app.host.roomCode) {
+          if (env.type === 'PLAYER_JOIN') {
+            const p = env.payload;
+            if (p && p.id && p.name) {
+              const existing = app.host.players[p.id];
+              app.host.players[p.id] = existing || {
+                id: p.id,
+                name: String(p.name).slice(0, 24),
+                r1: null,
+                r2: null,
+                r3: null
+              };
+              app.host.players[p.id].name = String(p.name).slice(0, 24);
+              broadcastHostState();
+              renderAll();
+            }
+          } else if (env.type === 'PLAYER_SUBMIT') {
+            const s = env.payload;
+            if (s && s.id && s.round) {
+              if (!app.host.players[s.id]) {
+                app.host.players[s.id] = {
+                  id: s.id,
+                  name: String(s.name || 'Teilnehmer').slice(0, 24),
+                  r1: null,
+                  r2: null,
+                  r3: null
+                };
+              }
+              if (s.round === 1) app.host.players[s.id].r1 = s.data;
+              if (s.round === 2) app.host.players[s.id].r2 = s.data;
+              if (s.round === 3) app.host.players[s.id].r3 = s.data;
+              broadcastHostState();
+              renderAll();
+            }
+          }
+        }
+      }
+
+      function applyHostStateToClient(client, pub) {
+        if (!pub || !client.roomCode) return;
+        if (pub.roomCode !== client.roomCode.toUpperCase().trim()) return;
+
+        if (pub.joinedIds && pub.joinedIds.indexOf(client.id) !== -1) {
+          client.joined = true;
+          client.joinError = '';
+        }
+        client.station = pub.station;
+        client.revealed = pub.revealed || { 1: false, 2: false, 3: false };
+        if (pub.submittedIds) {
+          client.ack[1] = pub.submittedIds[1].indexOf(client.id) !== -1;
+          client.ack[2] = pub.submittedIds[2].indexOf(client.id) !== -1;
+          client.ack[3] = pub.submittedIds[3].indexOf(client.id) !== -1;
+        }
+      }
+
+      function sendJoinFromClient(client) {
+        const cleanRoom = (client.roomCode || '').toUpperCase().trim();
+        const cleanName = (client.name || '').trim();
+        if (cleanRoom.length < 4) {
+          client.joinError = 'Bitte gib einen gültigen 5-stelligen Raum-Code ein.';
+          renderAll();
+          return;
+        }
+        if (!cleanName) {
+          client.joinError = 'Bitte gib einen Spitznamen oder ein Pseudonym ein.';
+          renderAll();
+          return;
+        }
+        client.roomCode = cleanRoom;
+        client.name = cleanName;
+        client.joinError = '';
+        syncMqttSubscription();
+
+        const env = makeEnvelope('PLAYER_JOIN', cleanRoom, {
+          id: client.id,
+          name: cleanName
+        });
+        dispatchEnvelope('cmd', env);
+
+        // If connecting to remote host over network, mark optimistically joined once acked or within 600ms if waiting
+        setTimeout(function () {
+          if (!client.joined && app.mode === 'player') {
+            // Re-send join once in case subscription just opened
+            dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', cleanRoom, { id: client.id, name: cleanName }));
+            client.joined = true;
+            renderAll();
+          }
+        }, 550);
+      }
+
+      function submitRoundFromClient(client, round, data) {
+        client.submittedLocal[round] = true;
+        const env = makeEnvelope('PLAYER_SUBMIT', client.roomCode, {
+          id: client.id,
+          name: client.name || 'Gast',
+          round: round,
+          data: data
+        });
+        dispatchEnvelope('cmd', env);
+        renderAll();
+      }
+
+      // Automatic background delivery retry for reliability on classroom Wi-Fi / 5G
+      retryTimer = setInterval(function () {
+        [app.player, app.simPlayer].forEach(function (c) {
+          if (!c.joined || !c.roomCode) return;
+          [1, 2, 3].forEach(function (r) {
+            if (c.submittedLocal[r] && !c.ack[r]) {
+              let payloadData = null;
+              if (r === 1) payloadData = c.draftR1;
+              if (r === 2) payloadData = c.draftR2;
+              if (r === 3) payloadData = {
+                pre: c.draftR3.pre,
+                pair: c.draftR3.pair,
+                chosen: c.draftR3.chosen,
+                rejected: c.draftR3.rejected,
+                post: c.draftR3.post
+              };
+              if (payloadData) {
+                dispatchEnvelope('cmd', makeEnvelope('PLAYER_SUBMIT', c.roomCode, {
+                  id: c.id,
+                  name: c.name || 'Gast',
+                  round: r,
+                  data: payloadData
+                }));
+              }
+            }
+          });
+        });
+      }, 3000);
+
+      /* ---------- Calculations & Experiment Analytics ---------- */
+      function computeBrehmPair(pre) {
+        const keys = ['A', 'B', 'C', 'D'];
+        let bestPair = ['A', 'B'];
+        let bestScore = -Infinity;
+        for (let i = 0; i < keys.length; i++) {
+          for (let j = i + 1; j < keys.length; j++) {
+            const k1 = keys[i];
+            const k2 = keys[j];
+            const v1 = Number(pre[k1] || 5);
+            const v2 = Number(pre[k2] || 5);
+            // High attractiveness + minimal difference = maximum decision conflict (Brehm 1956)
+            const score = (v1 + v2) - 2.5 * Math.abs(v1 - v2);
+            if (score > bestScore) {
+              bestScore = score;
+              bestPair = [k1, k2];
+            }
+          }
+        }
+        return bestPair;
+      }
+
+      function computeStatsR1() {
+        const voters = Object.values(app.host.players).filter(function (p) { return !!p.r1; });
+        const count = voters.length;
+        if (count === 0) return { count: 0, topics: {} };
+
+        const topics = {};
+        TOPICS_R1.forEach(function (t) {
+          let sumVal = 0;
+          let actCount = 0;
+          let clashCount = 0;
+          voters.forEach(function (p) {
+            const v = Number(p.r1.values[t.key] || 1);
+            const a = !!p.r1.actions[t.key];
+            sumVal += v;
+            if (a) actCount++;
+            if (v >= 4 && a) clashCount++;
+          });
+          const avgVal = sumVal / count;
+          topics[t.key] = {
+            avgScore: avgVal,
+            importancePct: Math.round(((avgVal - 1) / 4) * 100),
+            actionPct: Math.round((actCount / count) * 100),
+            clashPct: Math.round((clashCount / count) * 100),
+            clashCount: clashCount
+          };
+        });
+        return { count: count, topics: topics };
+      }
+
+      function computeStatsR2() {
+        const voters = Object.values(app.host.players).filter(function (p) { return !!p.r2; });
+        const count = voters.length;
+        if (count === 0) return { count: 0 };
+
+        const totals = { add: 0, trivial: 0, blame: 0, change: 0 };
+        let totalDecisions = 0;
+        voters.forEach(function (p) {
+          ['case1', 'case2'].forEach(function (ck) {
+            const ans = p.r2[ck];
+            if (ans && totals.hasOwnProperty(ans)) {
+              totals[ans]++;
+              totalDecisions++;
+            }
+          });
+        });
+
+        const rationalizeCount = totals.add + totals.trivial + totals.blame;
+        return {
+          count: count,
+          totalDecisions: totalDecisions,
+          pctAdd: totalDecisions ? Math.round((totals.add / totalDecisions) * 100) : 0,
+          pctTrivial: totalDecisions ? Math.round((totals.trivial / totalDecisions) * 100) : 0,
+          pctBlame: totalDecisions ? Math.round((totals.blame / totalDecisions) * 100) : 0,
+          pctChange: totalDecisions ? Math.round((totals.change / totalDecisions) * 100) : 0,
+          pctRationalize: totalDecisions ? Math.round((rationalizeCount / totalDecisions) * 100) : 0
+        };
+      }
+
+      function computeStatsR3() {
+        const voters = Object.values(app.host.players).filter(function (p) {
+          return p.r3 && p.r3.chosen && p.r3.rejected && p.r3.pre && p.r3.post;
+        });
+        const count = voters.length;
+        if (count === 0) return { count: 0 };
+
+        let chosenDeltaSum = 0;
+        let rejectedDeltaSum = 0;
+        let spreadIncreasedCount = 0;
+
+        voters.forEach(function (p) {
+          const cPre = Number(p.r3.pre[p.r3.chosen]);
+          const cPost = Number(p.r3.post[p.r3.chosen]);
+          const rPre = Number(p.r3.pre[p.r3.rejected]);
+          const rPost = Number(p.r3.post[p.r3.rejected]);
+
+          const dC = cPost - cPre;
+          const dR = rPost - rPre;
+          chosenDeltaSum += dC;
+          rejectedDeltaSum += dR;
+
+          if ((cPost - rPost) > (cPre - rPre)) {
+            spreadIncreasedCount++;
+          }
+        });
+
+        const avgChosenDelta = chosenDeltaSum / count;
+        const avgRejectedDelta = rejectedDeltaSum / count;
+        const avgSpreadShift = avgChosenDelta - avgRejectedDelta;
+
+        return {
+          count: count,
+          avgChosenDelta: avgChosenDelta,
+          avgRejectedDelta: avgRejectedDelta,
+          avgSpreadShift: avgSpreadShift,
+          spreadPct: Math.round((spreadIncreasedCount / count) * 100)
+        };
+      }
+
+      function fmtSigned(num) {
+        const formatted = Math.abs(num).toLocaleString('de-DE', {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 2
+        });
+        if (num > 0.005) return '+' + formatted;
+        if (num < -0.005) return '−' + formatted;
+        return '±0,0';
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      /* ---------- QR Code Generation ---------- */
+      function getJoinUrl() {
+        const base = (app.customBaseUrl || '').trim();
+        if (!base) return '';
+        const sep = base.indexOf('?') === -1 ? '?' : '&';
+        return base + sep + 'room=' + encodeURIComponent(app.host.roomCode);
+      }
+
+      function buildQrMarkup(joinUrl) {
+        if (!joinUrl) {
+          return '<div style="padding:12px;font-size:0.8rem;color:var(--muted);line-height:1.4;">' +
+            '<strong>Vorschau-Modus</strong><br>Sobald die Datei online gehostet ist (oder du unten deine Web-URL einträgst), erscheint hier automatisch der scanbare QR-Code.' +
+            '</div>';
+        }
+        if (typeof window.qrcode === 'function') {
+          try {
+            const qr = window.qrcode(0, 'M');
+            qr.addData(joinUrl);
+            qr.make();
+            return qr.createSvgTag({ cellSize: 4, margin: 1, scalable: true });
+          } catch (e) {
+            /* fallback below */
+          }
+        }
+        return '<div style="padding:12px;font-size:0.8rem;color:var(--muted);">QR-Modul lädt… Nutze Raum-Code <strong>' +
+          escapeHtml(app.host.roomCode) + '</strong></div>';
+      }
+
+      /* ---------- Rendering ---------- */
+      function renderTopbar() {
+        const el = document.getElementById('topbarControls');
+        if (!el) return;
+
+        const dotClass = app.netStatus === 'online' ? 'status-dot online' : 'status-dot';
+        const netLabel = app.netStatus === 'online'
+          ? 'Live-Raum verbunden'
+          : 'Lokal / Vorschau-Modus';
+
+        if (app.mode === 'player') {
+          el.innerHTML =
+            '<span class="status-pill"><span class="' + dotClass + '"></span>' + netLabel + '</span>' +
+            (initialJoinRoom ? '' : '<button type="button" class="btn btn-secondary btn-sm" data-action="switch-mode" data-mode="host">Zur Beamer-Ansicht (Host)</button>');
+          return;
+        }
+
+        const playerCount = Object.keys(app.host.players).length;
+        el.innerHTML =
+          '<span class="room-badge-top">Raum: ' + escapeHtml(app.host.roomCode) + ' · ' + playerCount + ' Teiln.</span>' +
+          '<span class="status-pill"><span class="' + dotClass + '"></span>' + netLabel + '</span>' +
+          '<button type="button" class="btn btn-sm ' + (app.showNotes ? 'btn-active-toggle' : 'btn-secondary') + '" data-action="toggle-notes">Moderations-Tipps</button>' +
+          '<button type="button" class="btn btn-sm ' + (app.showSimulator ? 'btn-active-toggle' : 'btn-secondary') + '" data-action="toggle-sim">📱 Test-Handy ' + (app.showSimulator ? 'ausblenden' : 'einblenden') + '</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-action="switch-mode" data-mode="player">Teilnehmer-Ansicht</button>';
+      }
+
+      function renderHostStage() {
+        const st = app.host.station;
+        const steps = [
+          { idx: 0, num: 'Start', label: 'Lobby & QR-Code' },
+          { idx: 1, num: 'Runde 1', label: 'Anspruch vs. Alltag' },
+          { idx: 2, num: 'Runde 2', label: 'Ausreden-Labor' },
+          { idx: 3, num: 'Runde 3', label: 'Brehm-Experiment' },
+          { idx: 4, num: 'Fazit', label: 'Alltags-Transfer' }
+        ];
+
+        let html = '<nav class="stepper" aria-label="Seminar-Stationen">';
+        steps.forEach(function (s) {
+          html += '<button type="button" class="step-tab ' + (st === s.idx ? 'active' : '') + '" data-action="goto-station" data-station="' + s.idx + '">' +
+            '<span class="step-num">' + s.num + '</span>' +
+            '<span class="step-label">' + s.label + '</span>' +
+            '</button>';
+        });
+        html += '</nav>';
+
+        if (app.showNotes && SPEAKER_NOTES[st]) {
+          html += '<div class="speaker-note"><strong>Moderations-Spickzettel für deinen Vortrag</strong>' +
+            escapeHtml(SPEAKER_NOTES[st]) + '</div>';
+        }
+
+        if (st === 0) html += renderHostLobby();
+        if (st === 1) html += renderHostRound1();
+        if (st === 2) html += renderHostRound2();
+        if (st === 3) html += renderHostRound3();
+        if (st === 4) html += renderHostConclusion();
+
+        return html;
+      }
+
+      function renderHostLobby() {
+        const players = Object.values(app.host.players);
+        const joinUrl = getJoinUrl();
+
+        let rosterHtml = '';
+        if (players.length === 0) {
+          rosterHtml = '<div class="empty-state">Noch keine Teilnehmenden im Raum.<br>Scannt den QR-Code mit dem Smartphone oder klicke oben auf <strong>„📱 Test-Handy einblenden“</strong> für einen Live-Probelauf.</div>';
+        } else {
+          rosterHtml = '<div class="player-chips">' +
+            players.map(function (p) {
+              return '<span class="player-chip">👤 ' + escapeHtml(p.name) + '</span>';
+            }).join('') +
+            '</div>';
+        }
+
+        let resetControls = '';
+        if (!app.confirmReset) {
+          resetControls = '<button type="button" class="btn btn-secondary btn-sm" data-action="ask-reset">Neuen Raum-Code erzeugen</button>';
+        } else {
+          resetControls = '<span style="font-size:0.82rem;color:var(--tension);font-weight:600;">Alle Antworten löschen?</span> ' +
+            '<button type="button" class="btn btn-tension btn-sm" data-action="confirm-reset">Ja, neuer Raum</button> ' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="cancel-reset">Abbrechen</button>';
+        }
+
+        return '<section class="card">' +
+          '<span class="eyebrow">Wirtschaftspsychologie · 12-Minuten-Live-Experiment</span>' +
+          '<h1 class="hero-title">Wie rational entscheiden wir wirklich?</h1>' +
+          '<p class="lead">In 3 kompakten Live-Runden (~12 Min.) testen wir anonym an unserem eigenen Studien-, Konsum- und Projektalltag im Bereich Sales &amp; Consulting das Prinzip der Kognitiven Dissonanz. QR-Code scannen und einchecken!</p>' +
+
+          '<div class="lobby-grid">' +
+            '<div class="qr-panel">' +
+              '<div class="qr-frame">' + buildQrMarkup(joinUrl) + '</div>' +
+              '<div style="font-size:0.78rem;color:var(--muted);text-transform:uppercase;font-weight:700;margin-bottom:4px;">Raum-Code</div>' +
+              '<div class="code-display">' + escapeHtml(app.host.roomCode) + '</div>' +
+              (joinUrl
+                ? '<div style="margin-top:8px;"><button type="button" class="btn btn-secondary btn-sm" data-action="copy-join-url">' +
+                  (app.copiedLink ? 'Beitritts-Link kopiert ✓' : 'Beitritts-Link kopieren') + '</button></div>'
+                : '') +
+              '<div class="url-config-box">' +
+                '<label for="hostUrlInput">Hosting-URL für QR-Code (wird online automatisch erkannt):</label>' +
+                '<div class="input-row">' +
+                  '<input id="hostUrlInput" type="text" class="text-input" placeholder="Eigene Web-Adresse eintragen (optional)" value="' + escapeHtml(app.customBaseUrl) + '">' +
+                  '<button type="button" class="btn btn-secondary btn-sm" data-action="save-base-url">Setzen</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+
+            '<div>' +
+              '<div class="roster-box">' +
+                '<div class="roster-header">' +
+                  '<strong>Im Hörsaal verbunden (' + players.length + ')</strong>' +
+                  '<div>' + resetControls + '</div>' +
+                '</div>' +
+                rosterHtml +
+              '</div>' +
+
+              '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">' +
+                '<button type="button" class="btn btn-primary btn-lg" data-action="goto-station" data-station="1">Spiel starten: Runde 1 (~3 Min.) →</button>' +
+                '<button type="button" class="btn btn-secondary btn-lg" data-action="toggle-sim">' + (app.showSimulator ? 'Test-Handy schließen' : '📱 Mit Test-Handy ausprobieren') + '</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</section>';
+      }
+
+      function renderHostRound1() {
+        const totalPlayers = Object.keys(app.host.players).length;
+        const stats = computeStatsR1();
+        const isRevealed = !!app.host.revealed[1];
+
+        let bodyHtml = '';
+        if (!isRevealed) {
+          bodyHtml = '<div class="empty-state" style="background:var(--surface-subtle);border-radius:var(--radius);border:1px dashed var(--border-strong);">' +
+            '<p style="font-size:1.1rem;font-weight:700;color:var(--ink);margin:0 0 6px 0;">Abstimmung läuft auf den Smartphones…</p>' +
+            '<p style="margin:0;">Alle Teilnehmenden bewerten gerade 3 persönliche Werte und geben anonym an, wie sie sich in den letzten 4 Wochen tatsächlich verhalten haben. Die Balken bleiben verdeckt, bis du auf <strong>„Ergebnis aufdecken“</strong> klickst.</p>' +
+            '</div>';
+        } else if (stats.count === 0) {
+          bodyHtml = '<div class="empty-state">Noch keine Antworten für Runde 1 eingegangen. Sobald Teilnehmende abstimmen, erscheinen hier die Live-Werte.</div>';
+        } else {
+          bodyHtml = '<div class="results-grid-3">' +
+            TOPICS_R1.map(function (t) {
+              const st = stats.topics[t.key];
+              return '<div class="metric-card">' +
+                '<h3>' + t.icon + ' ' + escapeHtml(t.title) + '</h3>' +
+                '<div class="bar-group">' +
+                  '<div class="bar-label-row"><span>Persönlicher Anspruch (Ø ' + st.avgScore.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '/5)</span><span style="color:var(--brand)">' + st.importancePct + ' %</span></div>' +
+                  '<div class="bar-track"><div class="bar-fill brand" style="width:' + st.importancePct + '%"></div></div>' +
+                '</div>' +
+                '<div class="bar-group">' +
+                  '<div class="bar-label-row"><span>Handelte im Alltag dagegen</span><span style="color:var(--tension)">' + st.actionPct + ' %</span></div>' +
+                  '<div class="bar-track"><div class="bar-fill tension" style="width:' + st.actionPct + '%"></div></div>' +
+                '</div>' +
+                '<div class="dissonance-callout">' +
+                  '⚡ <strong>' + st.clashPct + ' %</strong> im Raum ist dieser Wert sehr wichtig (4–5/5) – und handelten trotzdem dagegen.' +
+                '</div>' +
+              '</div>';
+            }).join('') +
+          '</div>' +
+          '<div class="theory-panel">' +
+            '<span class="eyebrow">Theorie-Kern · Leon Festinger (1957)</span>' +
+            '<h3>Was ist Kognitive Dissonanz?</h3>' +
+            '<p>Wenn Fachwissen oder Selbstbild (z. B. <em>„Mir ist Datenschutz wichtig / Ich kaufe rational“</em>) und reales Handeln (<em>„Alle Cookies akzeptieren / Impulskauf im Sale“</em>) widersprechen, entsteht ein unangenehmer Spannungszustand. Unser Gehirn will diese Dissonanz sofort auflösen – im Alltag genauso wie im Business.</p>' +
+          '</div>';
+        }
+
+        return '<section class="card">' +
+          '<span class="eyebrow">Runde 1 von 3 (~3 Min.) · Selbstbild vs. Realität</span>' +
+          '<h2 class="hero-title">Die innere Lücke im Studien- &amp; Konsumalltag</h2>' +
+          '<p class="lead">Wie gut passen unser Anspruch als angehende Wirtschaftsinformatiker*innen und unser echtes Alltagsverhalten zusammen?</p>' +
+
+          '<div class="stage-toolbar">' +
+            '<div class="vote-counter">' +
+              '<span class="vote-number">' + stats.count + ' / ' + totalPlayers + '</span>' +
+              '<span>Antworten eingegangen</span>' +
+            '</div>' +
+            '<button type="button" class="btn ' + (isRevealed ? 'btn-secondary' : 'btn-tension') + '" data-action="toggle-reveal" data-round="1">' +
+              (isRevealed ? 'Ergebnis wieder verdecken' : 'Ergebnis aufdecken') +
+            '</button>' +
+          '</div>' +
+
+          bodyHtml +
+
+          '<div class="footer-nav">' +
+            '<button type="button" class="btn btn-secondary" data-action="goto-station" data-station="0">← Zurück zur Lobby</button>' +
+            '<button type="button" class="btn btn-primary" data-action="goto-station" data-station="2">Weiter zu Runde 2: Ausreden-Labor (~3 Min.) →</button>' +
+          '</div>' +
+        '</section>';
+      }
+
+      function renderHostRound2() {
+        const totalPlayers = Object.keys(app.host.players).length;
+        const stats = computeStatsR2();
+        const isRevealed = !!app.host.revealed[2];
+
+        let bodyHtml = '';
+        if (!isRevealed) {
+          bodyHtml = '<div class="empty-state" style="background:var(--surface-subtle);border-radius:var(--radius);border:1px dashed var(--border-strong);">' +
+            '<p style="font-size:1.1rem;font-weight:700;color:var(--ink);margin:0 0 6px 0;">Entscheidung in 2 Praxis-Szenarien läuft…</p>' +
+            '<p style="margin:0;">1. Das überdimensionierte 1.200-€-Tech-Upgrade im Privatleben · 2. Vier Wochen versunkener Aufwand (Sunk Cost) im IT-/Consulting-Kundenprojekt: Welche Reaktion überwiegt im Hörsaal?</p>' +
+            '</div>';
+        } else if (stats.count === 0) {
+          bodyHtml = '<div class="empty-state">Noch keine Antworten für Runde 2 eingegangen.</div>';
+        } else {
+          const rows = [
+            { label: '1. Neue Rechtfertigungen addieren („Skalierbarkeit / Wiederverkaufswert!“)', pct: stats.pctAdd, cls: 'tension' },
+            { label: '2. Widerspruch kleinrechnen / Trivialisierung („Kaum ein Kaffee pro Woche“)', pct: stats.pctTrivial, cls: 'tension' },
+            { label: '3. Äußere Umstände / Briefing verantwortlich machen', pct: stats.pctBlame, cls: 'tension' },
+            { label: '4. Entscheidung oder Kurs ehrlich korrigieren', pct: stats.pctChange, cls: 'harmony' }
+          ];
+
+          bodyHtml = '<div class="brehm-grid" style="margin-bottom:var(--space-5);">' +
+              '<div class="metric-card">' +
+                '<span class="eyebrow tension">Mentaler Selbstschutz</span>' +
+                '<div class="delta-big neg">' + stats.pctRationalize + ' %</div>' +
+                '<div style="font-size:0.9rem;color:var(--muted);">wählten gedankliche Rechtfertigung statt Kurskorrektur</div>' +
+              '</div>' +
+              '<div class="metric-card">' +
+                '<span class="eyebrow harmony">Echte Kurskorrektur</span>' +
+                '<div class="delta-big pos">' + stats.pctChange + ' %</div>' +
+                '<div style="font-size:0.9rem;color:var(--muted);">entschieden sich für das unbequeme Eingeständnis / Umsteuern</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="metric-card" style="margin-bottom:var(--space-5);">' +
+              '<h3>Verteilung der Dissonanz-Strategien im Hörsaal</h3>' +
+              rows.map(function (r) {
+                return '<div class="bar-group">' +
+                  '<div class="bar-label-row"><span>' + escapeHtml(r.label) + '</span><span>' + r.pct + ' %</span></div>' +
+                  '<div class="bar-track"><div class="bar-fill ' + r.cls + '" style="width:' + r.pct + '%"></div></div>' +
+                '</div>';
+              }).join('') +
+            '</div>' +
+            '<div class="theory-panel">' +
+              '<span class="eyebrow">Wirtschaftspsychologie in Alltag &amp; Projektgeschäft</span>' +
+              '<h3>Warum wir Fehlkäufe und IT-Irrwege schönreden</h3>' +
+              '<p>Einen Fehler einzugestehen bedroht unser Selbstbild als kompetente Entscheider*innen. Deshalb wählen Konsumenten wie Projektteams meist den geringsten mentalen Widerstand: Wir <strong>addieren neue Argumente</strong> („Zukunftssicher!“), <strong>rechnen Nachteile klein</strong> oder verteidigen bisherige Investments (<em>Escalation of Commitment</em>).</p>' +
+            '</div>';
+        }
+
+        return '<section class="card">' +
+          '<span class="eyebrow">Runde 2 von 3 (~3 Min.) · Dissonanzreduktion</span>' +
+          '<h2 class="hero-title">Das Ausreden-Labor: Privat &amp; im Consulting</h2>' +
+          '<p class="lead">Ob teures Tech-Gadget oder Kundenprojekt in Schieflage – mit welchen Strategien beruhigt unser Gehirn den Widerspruch?</p>' +
+
+          '<div class="stage-toolbar">' +
+            '<div class="vote-counter">' +
+              '<span class="vote-number">' + stats.count + ' / ' + totalPlayers + '</span>' +
+              '<span>Antworten eingegangen</span>' +
+            '</div>' +
+            '<button type="button" class="btn ' + (isRevealed ? 'btn-secondary' : 'btn-tension') + '" data-action="toggle-reveal" data-round="2">' +
+              (isRevealed ? 'Ergebnis wieder verdecken' : 'Ergebnis aufdecken') +
+            '</button>' +
+          '</div>' +
+
+          bodyHtml +
+
+          '<div class="footer-nav">' +
+            '<button type="button" class="btn btn-secondary" data-action="goto-station" data-station="1">← Zurück zu Runde 1</button>' +
+            '<button type="button" class="btn btn-primary" data-action="goto-station" data-station="3">Weiter zu Runde 3: Live-Experiment (~4 Min.) →</button>' +
+          '</div>' +
+        '</section>';
+      }
+
+      function renderHostRound3() {
+        const totalPlayers = Object.keys(app.host.players).length;
+        const stats = computeStatsR3();
+        const isRevealed = !!app.host.revealed[3];
+
+        let bodyHtml = '';
+        if (!isRevealed) {
+          bodyHtml = '<div class="empty-state" style="background:var(--surface-subtle);border-radius:var(--radius);border:1px dashed var(--border-strong);">' +
+            '<p style="font-size:1.1rem;font-weight:700;color:var(--ink);margin:0 0 6px 0;">Geheimes Entscheidungs-Experiment läuft…</p>' +
+            '<p style="margin:0;">1. Alle bewerten 4 Optionen (1–10) · 2. Jede Person muss sich spontan zwischen ihren <strong>beiden ähnlichsten Favoriten</strong> entscheiden · 3. Kurzer Abschluss-Check. Erst nach Abschluss auflösen!</p>' +
+            '</div>';
+        } else if (stats.count === 0) {
+          bodyHtml = '<div class="empty-state">Noch keine abgeschlossenen Durchläufe für Runde 3 vorhanden.</div>';
+        } else {
+          bodyHtml = '<div class="brehm-grid">' +
+            '<div class="metric-card">' +
+              '<span class="eyebrow harmony">Gewählte Option</span>' +
+              '<div class="delta-big ' + (stats.avgChosenDelta >= 0 ? 'pos' : 'neg') + '">' + fmtSigned(stats.avgChosenDelta) + ' Pkt.</div>' +
+              '<div style="font-size:0.88rem;color:var(--muted);">Ø Veränderung der Bewertung unmittelbar <strong>nach</strong> der eigenen Wahl</div>' +
+            '</div>' +
+            '<div class="metric-card">' +
+              '<span class="eyebrow tension">Abgelehnte Option</span>' +
+              '<div class="delta-big ' + (stats.avgRejectedDelta <= 0 ? 'neg' : 'pos') + '">' + fmtSigned(stats.avgRejectedDelta) + ' Pkt.</div>' +
+              '<div style="font-size:0.88rem;color:var(--muted);">Ø Veränderung der knapp verworfenen Alternative <strong>nach</strong> der Entscheidung</div>' +
+            '</div>' +
+            '<div class="metric-card">' +
+              '<span class="eyebrow">Spreizungs-Effekt im Raum</span>' +
+              '<div class="delta-big brand">' + stats.spreadPct + ' %</div>' +
+              '<div style="font-size:0.88rem;color:var(--muted);">vergrößerten den Abstand zugunsten ihrer Wahl (Ø Netto-Spreizung: ' + fmtSigned(stats.avgSpreadShift) + ' Pkt.)</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="theory-panel">' +
+            '<span class="eyebrow">Jack Brehm (1956) · Nachkauf-Dissonanz (Buyer’s Remorse)</span>' +
+            '<h3>Post-Decision Dissonance in Alltag &amp; Sales</h3>' +
+            '<p>Jede knappe Entscheidung bedeutet Verzicht auf die Vorteile der Alternative. Um diesen Zweifel zu dämpfen, <strong>werten wir Gewähltes sofort auf und Verworfenes ab</strong> – ob nach dem eigenen Laptop-Kauf oder nach einer B2B-Software-Entscheidung beim Kunden!</p>' +
+          '</div>';
+        }
+
+        return '<section class="card">' +
+          '<span class="eyebrow">Runde 3 von 3 (~4 Min.) · Live-Replikation (Brehm, 1956)</span>' +
+          '<h2 class="hero-title">Der Schönrede-Effekt nach Entscheidungen</h2>' +
+          '<p class="lead">Verändert allein der Akt des Entscheidens in wenigen Sekunden unsere Bewertung – komplett ohne neue Produktfakten?</p>' +
+
+          '<div class="stage-toolbar">' +
+            '<div class="vote-counter">' +
+              '<span class="vote-number">' + stats.count + ' / ' + totalPlayers + '</span>' +
+              '<span>Experimente abgeschlossen</span>' +
+            '</div>' +
+            '<button type="button" class="btn ' + (isRevealed ? 'btn-secondary' : 'btn-tension') + '" data-action="toggle-reveal" data-round="3">' +
+              (isRevealed ? 'Auflösung verdecken' : 'Experiment jetzt auflösen!') +
+            '</button>' +
+          '</div>' +
+
+          bodyHtml +
+
+          '<div class="footer-nav">' +
+            '<button type="button" class="btn btn-secondary" data-action="goto-station" data-station="2">← Zurück zu Runde 2</button>' +
+            '<button type="button" class="btn btn-primary" data-action="goto-station" data-station="4">Zum Transfer: Sales, Consulting &amp; Alltag →</button>' +
+          '</div>' +
+        '</section>';
+      }
+
+      function renderHostConclusion() {
+        const s1 = computeStatsR1();
+        const s2 = computeStatsR2();
+        const s3 = computeStatsR3();
+
+        return '<section class="card">' +
+          '<span class="eyebrow harmony">Transfer · Wirtschaftspsychologie &amp; Alltag</span>' +
+          '<h2 class="hero-title">Was heißt das für Alltag, Sales &amp; Consulting?</h2>' +
+          '<p class="lead">Unsere Live-Daten aus dem Hörsaal beweisen: Kognitive Dissonanz wirkt täglich in unseren privaten Konsumentscheidungen – und genauso bei unseren Kund*innen und Projektteams.</p>' +
+
+          '<div class="results-grid-3">' +
+            '<div class="metric-card">' +
+              '<h3>1. Auslöser (Runde 1)</h3>' +
+              '<p style="margin:0;font-size:0.9rem;color:var(--muted);">' +
+                (s1.count > 0
+                  ? 'Live-Ergebnis (' + s1.count + ' Teiln.): Selbst bei klarem IT- und Preisbewusstsein siegen im Alltag oft Bequemlichkeit und Impuls.'
+                  : 'Widerspruch zwischen eigenem Anspruch („Ich entscheide rational“) und Alltagshandeln erzeugt sofort innere Spannung.') +
+              '</p>' +
+            '</div>' +
+            '<div class="metric-card">' +
+              '<h3>2. Rechtfertigung (Runde 2)</h3>' +
+              '<p style="margin:0;font-size:0.9rem;color:var(--muted);">' +
+                (s2.count > 0
+                  ? s2.pctRationalize + ' % der Antworten im Raum nutzten Selbstrechtfertigung statt echter Korrektur bei Fehlkauf & Kundenprojekt.'
+                  : 'Statt Kurskorrektur erfinden wir Zusatzgründe, rechnen Kosten klein oder verteidigen versunkenen Projektaufwand.') +
+              '</p>' +
+            '</div>' +
+            '<div class="metric-card">' +
+              '<h3>3. Nach der Wahl (Runde 3)</h3>' +
+              '<p style="margin:0;font-size:0.9rem;color:var(--muted);">' +
+                (s3.count > 0
+                  ? 'Bei ' + s3.spreadPct + ' % spreizte sich die Bewertung direkt nach der Wahl zugunsten der gewählten Option.'
+                  : 'Nach knappen Entscheidungen werten Menschen Gewähltes unbewusst auf und Abgelehntes ab (Post-Decision Dissonance).') +
+              '</p>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="takeaway-grid">' +
+            '<div class="takeaway-item">' +
+              '<h4>🤝 Sales &amp; Customer Success</h4>' +
+              '<p>Nach Vertragsabschluss entsteht oft <em>Buyer’s Remorse</em> (Kaufreue). Starkes Onboarding &amp; schnelle Quick Wins liefern dem Kunden konsonante Bestätigung für seine Wahl.</p>' +
+            '</div>' +
+            '<div class="takeaway-item">' +
+              '<h4>💼 Consulting &amp; Change</h4>' +
+              '<p>Widerstand gegen neue IT-Systeme ist oft Dissonanzschutz: Wer jahrelang den alten Prozess gelebt hat, will seine bisherige Arbeit nicht entwertet sehen.</p>' +
+            '</div>' +
+            '<div class="takeaway-item">' +
+              '<h4>📊 IT-Projekte &amp; Sunk Cost</h4>' +
+              '<p>Je mehr Sprints und Budget bereits investiert wurden, desto eher reden Teams Warnsignale schön (<em>Effort Justification</em>) – klare Kill-Kriterien helfen.</p>' +
+            '</div>' +
+            '<div class="takeaway-item">' +
+              '<h4>🧭 Eigener Alltags-Check</h4>' +
+              '<p>Ertappe dich bei Sätzen wie „Aufs Jahr gerechnet…“ oder „Einmal zählt nicht“: Nutze die innere Ausrede als Signal zum ehrlichen Innehalten.</p>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="quote-banner">„Suche ich gerade nach der besten Lösung – oder nur nach einem klugen Argument für eine längst getroffene Entscheidung?“</div>' +
+
+          '<div class="footer-nav">' +
+            '<button type="button" class="btn btn-secondary" data-action="goto-station" data-station="3">← Zurück zu Runde 3</button>' +
+            '<button type="button" class="btn btn-secondary" data-action="goto-station" data-station="0">Zurück zur Lobby</button>' +
+          '</div>' +
+        '</section>';
+      }
+
+      const STRATEGY_INFO_R2 = {
+        add: {
+          badge: 'Mentaler Selbstschutz',
+          badgeCls: 'tension',
+          name: 'Neue Rechtfertigung addieren (Konsonanz hinzufügen)',
+          explain: 'Dein Gehirn legt nachträglich neue Pluspunkte auf die Waagschale (z. B. Wiederverkaufswert oder spätere Skalierbarkeit), damit sich die Entscheidung wieder logisch und stimmig anfühlt.'
+        },
+        trivial: {
+          badge: 'Mentaler Selbstschutz',
+          badgeCls: 'tension',
+          name: 'Widerspruch kleinrechnen (Trivialisierung)',
+          explain: 'Durch Herunterrechnen auf kleine Beträge oder „nur ein paar Klicks“ wirkt der Nachteil plötzlich harmlos – die innere Spannung nimmt sofort ab.'
+        },
+        blame: {
+          badge: 'Mentaler Selbstschutz',
+          badgeCls: 'tension',
+          name: 'Äußere Umstände anführen',
+          explain: 'Wenn Sachzwänge oder ein ungenaues Briefing verantwortlich sind, bleibt das eigene Selbstbild als vernünftige*r Entscheider*in unangetastet.'
+        },
+        change: {
+          badge: 'Echte Kurskorrektur',
+          badgeCls: 'harmony',
+          name: 'Entscheidung ehrlich korrigieren',
+          explain: 'Der unbequemste, aber rationalste Weg: Du hast den Widerspruch nicht schöngeredet, sondern Kauf bzw. Projektkurs konsequent korrigiert.'
+        }
+      };
+
+      function hasCompletedR1(client) {
+        const d = client.draftR1;
+        return client.submittedLocal[1] && TOPICS_R1.every(function (t) {
+          return d.values[t.key] !== null && d.actions[t.key] !== null;
+        });
+      }
+
+      function hasCompletedR2(client) {
+        const d = client.draftR2;
+        return client.submittedLocal[2] && d.case1 !== null && d.case2 !== null;
+      }
+
+      function hasCompletedR3(client) {
+        const d = client.draftR3;
+        return client.submittedLocal[3] && d.chosen && d.rejected &&
+          d.pre[d.chosen] !== null && d.post[d.chosen] !== null;
+      }
+
+      function buildPersonalR1Detail(client, showTheory) {
+        if (!hasCompletedR1(client)) {
+          return '<p style="margin:8px 0 0 0;font-size:0.84rem;color:var(--muted);">In Runde 1 hast du keine Antwort abgegeben.</p>';
+        }
+        const d = client.draftR1;
+        const clashes = TOPICS_R1.filter(function (t) {
+          return Number(d.values[t.key]) >= 4 && d.actions[t.key] === true;
+        });
+
+        let summaryBanner = '';
+        if (showTheory) {
+          summaryBanner = '<div class="feedback-box">' +
+            '<strong>Dein Ergebnis in Runde 1:</strong><br>' +
+            (clashes.length > 0
+              ? 'Bei <strong>' + clashes.length + ' von 3 Themen</strong> war dir das Prinzip persönlich wichtig (4–5/5), im Alltag hast du aber trotzdem dagegen gehandelt. Genau diese Reibung zwischen eigenem Anspruch und Verhalten nennt Leon Festinger <strong>Kognitive Dissonanz</strong>.'
+              : 'Bei allen Themen, die dir persönlich sehr wichtig sind (4–5/5), hast du in den letzten 4 Wochen konsequent im Einklang gehandelt – hier entstand bei dir kaum innere Dissonanz.') +
+          '</div>';
+        } else {
+          summaryBanner = '<p style="margin:10px 0 0 0;font-size:0.82rem;color:var(--muted);">Sobald vorn auf dem Beamer aufgedeckt wird, erscheint hier deine psychologische Einordnung.</p>';
+        }
+
+        const listHtml = '<div class="recap-list">' +
+          TOPICS_R1.map(function (t) {
+            const val = Number(d.values[t.key]);
+            const act = d.actions[t.key] === true;
+            let badgeHtml = '';
+            let explainHtml = '';
+
+            if (showTheory) {
+              if (val >= 4 && act) {
+                badgeHtml = '<span class="mini-badge tension">⚡ Dissonanz-Treffer</span>';
+                explainHtml = '<p class="recap-explain">Hoher eigener Anspruch (' + val + '/5) trifft auf widersprüchliches Alltagshandeln – typischer Auslöser für innere Rechtfertigungen („Ausnahmsweise war keine Zeit…“).</p>';
+              } else if (val >= 4 && !act) {
+                badgeHtml = '<span class="mini-badge harmony">✓ Im Einklang</span>';
+                explainHtml = '<p class="recap-explain">Dein Verhalten passt zu deiner hohen Bewertung (' + val + '/5) – Kognition und Handlung sind konsonant.</p>';
+              } else if (val <= 3 && act) {
+                badgeHtml = '<span class="mini-badge">Kein starker Konflikt</span>';
+                explainHtml = '<p class="recap-explain">Du hast zwar so gehandelt, stufst den Wert für dich aber ohnehin moderat/niedrig ein (' + val + '/5) – dadurch entsteht kaum innere Spannung.</p>';
+              } else {
+                badgeHtml = '<span class="mini-badge harmony">✓ Widerspruchsfrei</span>';
+                explainHtml = '<p class="recap-explain">Weder hoher innerer Druck noch widersprüchliches Verhalten in den letzten 4 Wochen.</p>';
+              }
+            }
+
+            return '<div class="recap-item">' +
+              '<div class="recap-head">' +
+                '<span class="recap-title">' + t.icon + ' ' + escapeHtml(t.title) + '</span>' +
+                badgeHtml +
+              '</div>' +
+              '<div class="recap-meta">Dein Anspruch: <strong>' + val + ' von 5</strong> · Dagegen gehandelt: <strong>' + (act ? 'Ja, kam vor' : 'Nein, nie') + '</strong></div>' +
+              explainHtml +
+            '</div>';
+          }).join('') +
+        '</div>';
+
+        return summaryBanner + listHtml;
+      }
+
+      function buildPersonalR2Detail(client, showTheory) {
+        if (!hasCompletedR2(client)) {
+          return '<p style="margin:8px 0 0 0;font-size:0.84rem;color:var(--muted);">In Runde 2 hast du keine Antwort abgegeben.</p>';
+        }
+        const d = client.draftR2;
+        const rationalizeCount = (d.case1 !== 'change' ? 1 : 0) + (d.case2 !== 'change' ? 1 : 0);
+
+        let summaryBanner = '';
+        if (showTheory) {
+          summaryBanner = '<div class="feedback-box">' +
+            '<strong>Dein Muster in Runde 2:</strong><br>' +
+            (rationalizeCount === 0
+              ? 'Stark: Du hast in <strong>beiden Szenarien</strong> die direkte Kurskorrektur statt einer Ausrede gewählt!'
+              : 'In <strong>' + rationalizeCount + ' von 2 Szenarien</strong> hast du – genau wie die meisten Menschen im Alltag und Berufsleben – eine gedankliche Rechtfertigungsstrategie gewählt, um die unangenehme Spannung zu dämpfen.') +
+          '</div>';
+        } else {
+          summaryBanner = '<p style="margin:10px 0 0 0;font-size:0.82rem;color:var(--muted);">Sobald vorn aufgedeckt wird, siehst du hier, welche psychologische Strategie hinter deinen Antworten steckt.</p>';
+        }
+
+        const listHtml = '<div class="recap-list">' +
+          CASES_R2.map(function (c) {
+            const pickedId = d[c.key];
+            const pickedOpt = c.options.find(function (o) { return o.id === pickedId; });
+            const info = STRATEGY_INFO_R2[pickedId];
+            return '<div class="recap-item">' +
+              '<div class="recap-head">' +
+                '<span class="recap-title">' + escapeHtml(c.title) + '</span>' +
+                (showTheory && info ? '<span class="mini-badge ' + info.badgeCls + '">' + escapeHtml(info.badge) + '</span>' : '') +
+              '</div>' +
+              '<div class="recap-quote">' + (pickedOpt ? escapeHtml(pickedOpt.text) : '') + '</div>' +
+              (showTheory && info
+                ? '<div class="recap-meta" style="margin-top:6px;">Strategie: <strong>' + escapeHtml(info.name) + '</strong></div>' +
+                  '<p class="recap-explain">' + escapeHtml(info.explain) + '</p>'
+                : '') +
+            '</div>';
+          }).join('') +
+        '</div>';
+
+        return summaryBanner + listHtml;
+      }
+
+      function buildPersonalR3Detail(client, showTheory) {
+        if (!hasCompletedR3(client)) {
+          return '<p style="margin:8px 0 0 0;font-size:0.84rem;color:var(--muted);">In Runde 3 hast du das Experiment nicht abgeschlossen.</p>';
+        }
+        const d = client.draftR3;
+        const chosenItem = ITEMS_R3.find(function (i) { return i.key === d.chosen; });
+        const rejectedItem = ITEMS_R3.find(function (i) { return i.key === d.rejected; });
+
+        if (!showTheory) {
+          return '<p style="margin:10px 0 0 0;font-size:0.85rem;color:var(--muted);">Du hast dich im Stechen für <strong>' +
+            (chosenItem ? chosenItem.icon + ' ' + escapeHtml(chosenItem.name) : '') +
+            '</strong> entschieden. Sobald vorn auf dem Beamer aufgelöst wird, erscheint hier dein kompletter Vorher-Nachher-Vergleich!</p>';
+        }
+
+        const cPre = Number(d.pre[d.chosen]);
+        const cPost = Number(d.post[d.chosen]);
+        const rPre = Number(d.pre[d.rejected]);
+        const rPost = Number(d.post[d.rejected]);
+        const cDelta = cPost - cPre;
+        const rDelta = rPost - rPre;
+        const gapBefore = cPre - rPre;
+        const gapAfter = cPost - rPost;
+        const spreadShift = gapAfter - gapBefore;
+
+        let interpretation = '';
+        if (spreadShift > 0) {
+          interpretation = '<strong>Schönrede-Effekt sichtbar (' + fmtSigned(spreadShift) + ' Pkt. Spreizung):</strong> Vor deiner Wahl lagen beide Favoriten fast gleichauf (Abstand: ' + gapBefore + ' Pkt.) – direkt nach deiner Entscheidung wuchs der Vorsprung deiner Wahl auf ' + gapAfter + ' Pkt.! Ohne eine einzige neue Info wurde die gewählte Option für dich attraktiver bzw. die verworfene unattraktiver (<em>Post-Decision Dissonance</em> nach Brehm).';
+        } else if (spreadShift === 0) {
+          interpretation = '<strong>Konstante Bewertung (±0,0 Pkt. Spreizung):</strong> Der Abstand zwischen deiner gewählten und deiner gestrichenen Option blieb vor und nach der Wahl identisch. Du hast deine Bewertung stabil gehalten – im Gruppendurchschnitt wertet die Mehrheit ihre Wahl dennoch unbewusst auf.';
+        } else {
+          interpretation = '<strong>Sofortige Kaufreue / Buyer’s Remorse (' + fmtSigned(spreadShift) + ' Pkt.):</strong> Nach deiner Entscheidung wirkte die gestrichene Alternative plötzlich wieder attraktiver! Genau dieser Zweifel direkt nach dem Kauf („Hätte ich doch lieber das andere gewählt…“) ist im Sales der Grund für gezieltes After-Sales-Onboarding.';
+        }
+
+        const otherItems = ITEMS_R3.filter(function (i) {
+          return i.key !== d.chosen && i.key !== d.rejected;
+        });
+
+        return '<div class="feedback-box">' + interpretation + '</div>' +
+          '<div style="margin-top:12px;">' +
+            '<div style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Dein Stechen im Vorher-Nachher-Vergleich</div>' +
+            '<div class="score-row highlight-chosen">' +
+              '<span><strong>✓ Gewählt:</strong> ' + chosenItem.icon + ' ' + escapeHtml(chosenItem.name) + '</span>' +
+              '<span style="white-space:nowrap;font-weight:700;">' + cPre + ' → ' + cPost + ' (' + fmtSigned(cDelta) + ')</span>' +
+            '</div>' +
+            '<div class="score-row highlight-rejected">' +
+              '<span><strong>✕ Gestrichen:</strong> ' + rejectedItem.icon + ' ' + escapeHtml(rejectedItem.name) + '</span>' +
+              '<span style="white-space:nowrap;font-weight:700;">' + rPre + ' → ' + rPost + ' (' + fmtSigned(rDelta) + ')</span>' +
+            '</div>' +
+            otherItems.map(function (item) {
+              const oPre = Number(d.pre[item.key]);
+              const oPost = Number(d.post[item.key]);
+              return '<div class="score-row">' +
+                '<span style="color:var(--muted);">Nicht im Stechen: ' + item.icon + ' ' + escapeHtml(item.name) + '</span>' +
+                '<span style="white-space:nowrap;color:var(--muted);font-weight:600;">' + oPre + ' → ' + oPost + ' (' + fmtSigned(oPost - oPre) + ')</span>' +
+              '</div>';
+            }).join('') +
+          '</div>';
+      }
+
+      /* ---------- Player View Rendering (reused for Smartphone & Embedded Test-Handy) ---------- */
+      function renderPlayerSurface(client, scopePrefix) {
+        if (!client.joined) {
+          return '<div class="player-card">' +
+            '<span class="eyebrow">Teilnahme per Smartphone</span>' +
+            '<h2 style="margin:0 0 8px 0;font-size:1.3rem;">Dem Experiment beitreten</h2>' +
+            '<p style="margin:0 0 16px 0;font-size:0.88rem;color:var(--muted);">Deine Antworten sind im Hörsaal anonym – der Spitzname erscheint nur in der Lobby.</p>' +
+
+            '<div style="margin-bottom:12px;">' +
+              '<label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:4px;">Raum-Code</label>' +
+              '<input type="text" maxlength="8" class="text-input" style="text-transform:uppercase;font-weight:700;letter-spacing:0.1em;" placeholder="z. B. K7M4P" data-client-input="roomCode" data-scope="' + scopePrefix + '" value="' + escapeHtml(client.roomCode) + '">' +
+            '</div>' +
+
+            '<div style="margin-bottom:16px;">' +
+              '<label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:4px;">Dein Spitzname / Pseudonym</label>' +
+              '<input type="text" maxlength="20" class="text-input" placeholder="z. B. Alex" data-client-input="name" data-scope="' + scopePrefix + '" value="' + escapeHtml(client.name) + '">' +
+            '</div>' +
+
+            (client.joinError ? '<p style="color:var(--tension);font-size:0.84rem;font-weight:600;margin:0 0 12px 0;">' + escapeHtml(client.joinError) + '</p>' : '') +
+
+            '<button type="button" class="btn btn-primary" style="width:100%;" data-action="client-join" data-scope="' + scopePrefix + '">Jetzt beitreten</button>' +
+          '</div>';
+        }
+
+        const st = client.station;
+        let headerBar = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:0.8rem;color:var(--muted);">' +
+          '<span>👤 <strong>' + escapeHtml(client.name) + '</strong></span>' +
+          '<span>Raum <strong>' + escapeHtml(client.roomCode) + '</strong></span>' +
+        '</div>';
+
+        if (st === 0) {
+          return headerBar +
+            '<div class="player-card" style="text-align:center;padding:32px 20px;">' +
+              '<span class="eyebrow harmony">Verbunden ✓</span>' +
+              '<h3 style="margin:8px 0;">Du bist im Raum!</h3>' +
+              '<p style="margin:0;color:var(--muted);font-size:0.9rem;">Schau nach vorn auf die Leinwand – sobald der Host <strong>Runde 1</strong> startet, erscheinen die Fragen automatisch hier auf deinem Display.</p>' +
+            '</div>';
+        }
+
+        if (st === 1) return headerBar + renderPlayerR1(client, scopePrefix);
+        if (st === 2) return headerBar + renderPlayerR2(client, scopePrefix);
+        if (st === 3) return headerBar + renderPlayerR3(client, scopePrefix);
+        return headerBar + renderPlayerSummary(client);
+      }
+
+      function renderPlayerR1(client, scope) {
+        const d = client.draftR1;
+        if (client.submittedLocal[1]) {
+          return '<div class="player-card">' +
+            '<span class="eyebrow harmony">' + (client.ack[1] ? 'Übermittelt ✓' : 'Wird gesendet…') + '</span>' +
+            '<h3 style="margin:6px 0;">Deine Antworten in Runde 1</h3>' +
+            '<p style="margin:0;font-size:0.88rem;color:var(--muted);">Auf dem Beamer erscheint das Gesamtergebnis des Hörsaals – hier ist dein persönlicher Überblick:</p>' +
+            buildPersonalR1Detail(client, !!client.revealed[1]) +
+          '</div>';
+        }
+
+        const allFilled = TOPICS_R1.every(function (t) {
+          return d.values[t.key] !== null && d.actions[t.key] !== null;
+        });
+
+        let html = '<div class="player-card">' +
+          '<span class="eyebrow">Runde 1 · Selbstcheck</span>' +
+          '<h3 style="margin:0 0 4px 0;">Werte & echter Alltag</h3>' +
+          '<p style="margin:0 0 16px 0;font-size:0.82rem;color:var(--muted);">1 = gar nicht wichtig · 5 = sehr wichtig</p>';
+
+        TOPICS_R1.forEach(function (t) {
+          html += '<div class="question-item">' +
+            '<p class="question-title">' + t.icon + ' ' + escapeHtml(t.valuePrompt) + '</p>' +
+            '<div class="scale-row">' +
+              [1, 2, 3, 4, 5].map(function (n) {
+                const sel = d.values[t.key] === n ? 'selected' : '';
+                return '<button type="button" class="choice-pill ' + sel + '" data-action="r1-val" data-scope="' + scope + '" data-topic="' + t.key + '" data-val="' + n + '">' + n + '</button>';
+              }).join('') +
+            '</div>' +
+            '<p class="question-hint" style="margin-top:12px;color:var(--ink);font-weight:600;">Hand aufs Herz: ' + escapeHtml(t.actionPrompt) + '</p>' +
+            '<div class="yn-row">' +
+              '<button type="button" class="choice-pill ' + (d.actions[t.key] === true ? 'selected' : '') + '" data-action="r1-act" data-scope="' + scope + '" data-topic="' + t.key + '" data-val="true">Ja, kam vor</button>' +
+              '<button type="button" class="choice-pill ' + (d.actions[t.key] === false ? 'selected' : '') + '" data-action="r1-act" data-scope="' + scope + '" data-topic="' + t.key + '" data-val="false">Nein, nie</button>' +
+            '</div>' +
+          '</div>';
+        });
+
+        html += '<button type="button" class="btn btn-primary" style="width:100%;margin-top:12px;" ' +
+          (allFilled ? '' : 'disabled') + ' data-action="submit-r1" data-scope="' + scope + '">Antworten anonym absenden</button></div>';
+        return html;
+      }
+
+      function renderPlayerR2(client, scope) {
+        const d = client.draftR2;
+        if (client.submittedLocal[2]) {
+          return '<div class="player-card">' +
+            '<span class="eyebrow harmony">' + (client.ack[2] ? 'Übermittelt ✓' : 'Wird gesendet…') + '</span>' +
+            '<h3 style="margin:6px 0;">Deine Entscheidungen in Runde 2</h3>' +
+            '<p style="margin:0;font-size:0.88rem;color:var(--muted);">Hier kannst du nachlesen, wie du in beiden Praxis-Fällen reagiert hast:</p>' +
+            buildPersonalR2Detail(client, !!client.revealed[2]) +
+          '</div>';
+        }
+
+        const ready = d.case1 !== null && d.case2 !== null;
+        let html = '<div class="player-card">' +
+          '<span class="eyebrow">Runde 2 · Innere Stimme</span>' +
+          '<h3 style="margin:0 0 12px 0;">Welcher Gedanke klingt nach dir?</h3>';
+
+        CASES_R2.forEach(function (c) {
+          html += '<div class="question-item">' +
+            '<p class="question-title">' + escapeHtml(c.title) + '</p>' +
+            '<p class="question-hint" style="margin-bottom:10px;">' + escapeHtml(c.prompt) + '</p>' +
+            c.options.map(function (o) {
+              const sel = d[c.key] === o.id ? 'selected' : '';
+              return '<button type="button" class="option-block ' + sel + '" data-action="r2-pick" data-scope="' + scope + '" data-case="' + c.key + '" data-opt="' + o.id + '">' +
+                escapeHtml(o.text) +
+              '</button>';
+            }).join('') +
+          '</div>';
+        });
+
+        html += '<button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;" ' +
+          (ready ? '' : 'disabled') + ' data-action="submit-r2" data-scope="' + scope + '">Entscheidungen absenden</button></div>';
+        return html;
+      }
+
+      function renderPlayerR3(client, scope) {
+        const d = client.draftR3;
+
+        if (client.submittedLocal[3]) {
+          return '<div class="player-card">' +
+            '<span class="eyebrow harmony">' + (client.ack[3] ? 'Experiment beendet ✓' : 'Wird gesendet…') + '</span>' +
+            '<h3 style="margin:6px 0;">Dein Entscheidungs-Experiment (Runde 3)</h3>' +
+            buildPersonalR3Detail(client, !!client.revealed[3]) +
+          '</div>';
+        }
+
+        if (d.step === 'pre') {
+          const allPre = ITEMS_R3.every(function (i) { return d.pre[i.key] !== null; });
+          return '<div class="player-card">' +
+            '<span class="eyebrow">Runde 3 · Schritt 1 von 3</span>' +
+            '<h3 style="margin:0 0 4px 0;">Spontane Attraktivität</h3>' +
+            '<p style="margin:0 0 14px 0;font-size:0.82rem;color:var(--muted);">Wie attraktiv findest du jede Option von 1 (uninteressant) bis 10 (absoluter Favorit)?</p>' +
+            ITEMS_R3.map(function (item) {
+              return '<div class="question-item">' +
+                '<p class="question-title">' + item.icon + ' ' + escapeHtml(item.name) + '</p>' +
+                '<div class="scale-row-10">' +
+                  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
+                    const sel = d.pre[item.key] === n ? 'selected' : '';
+                    return '<button type="button" class="choice-pill ' + sel + '" data-action="r3-pre" data-scope="' + scope + '" data-item="' + item.key + '" data-val="' + n + '">' + n + '</button>';
+                  }).join('') +
+                '</div>' +
+              '</div>';
+            }).join('') +
+            '<button type="button" class="btn btn-primary" style="width:100%;margin-top:12px;" ' +
+              (allPre ? '' : 'disabled') + ' data-action="r3-to-choice" data-scope="' + scope + '">Weiter →</button>' +
+          '</div>';
+        }
+
+        if (d.step === 'choice') {
+          const pairItems = d.pair.map(function (k) {
+            return ITEMS_R3.find(function (i) { return i.key === k; });
+          });
+          return '<div class="player-card">' +
+            '<span class="eyebrow tension">Runde 3 · Schritt 2 von 3</span>' +
+            '<h3 style="margin:0 0 6px 0;">Knappe Entscheidung!</h3>' +
+            '<p style="margin:0 0 14px 0;font-size:0.86rem;color:var(--muted);">Nur <strong>EINE</strong> dieser beiden Optionen bleibt für dich im Lostopf – die andere wird endgültig gestrichen. Entscheide dich jetzt spontan:</p>' +
+            pairItems.map(function (item) {
+              return '<button type="button" class="option-block" style="padding:16px;font-weight:700;" data-action="r3-choose" data-scope="' + scope + '" data-chosen="' + item.key + '">' +
+                item.icon + ' ' + escapeHtml(item.name) +
+              '</button>';
+            }).join('') +
+          '</div>';
+        }
+
+        // step === 'post'
+        const allPost = ITEMS_R3.every(function (i) { return d.post[itemKeySafe(i)] !== null; });
+        return '<div class="player-card">' +
+          '<span class="eyebrow">Runde 3 · Schritt 3 von 3</span>' +
+          '<h3 style="margin:0 0 4px 0;">Kurzer Abschluss-Check</h3>' +
+          '<p style="margin:0 0 14px 0;font-size:0.82rem;color:var(--muted);">Wie sehr würdest du dich <strong>jetzt im Moment</strong> über jede der 4 Optionen freuen (1–10)?</p>' +
+          ITEMS_R3.map(function (item) {
+            return '<div class="question-item">' +
+              '<p class="question-title">' + item.icon + ' ' + escapeHtml(item.name) + '</p>' +
+              '<div class="scale-row-10">' +
+                [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
+                  const sel = d.post[item.key] === n ? 'selected' : '';
+                  return '<button type="button" class="choice-pill ' + sel + '" data-action="r3-post" data-scope="' + scope + '" data-item="' + item.key + '" data-val="' + n + '">' + n + '</button>';
+                }).join('') +
+              '</div>' +
+            '</div>';
+          }).join('') +
+          '<button type="button" class="btn btn-primary" style="width:100%;margin-top:12px;" ' +
+            (allPost ? '' : 'disabled') + ' data-action="submit-r3" data-scope="' + scope + '">Abschluss-Bewertung senden</button>' +
+        '</div>';
+      }
+
+      function itemKeySafe(i) {
+        return i.key;
+      }
+
+      function renderPlayerSummary(client) {
+        const r1Clashes = hasCompletedR1(client)
+          ? TOPICS_R1.filter(function (t) {
+              return Number(client.draftR1.values[t.key]) >= 4 && client.draftR1.actions[t.key] === true;
+            }).length + ' / 3'
+          : '–';
+
+        const r2Rat = hasCompletedR2(client)
+          ? ((client.draftR2.case1 !== 'change' ? 1 : 0) + (client.draftR2.case2 !== 'change' ? 1 : 0)) + ' / 2'
+          : '–';
+
+        let r3ShiftTxt = '–';
+        if (hasCompletedR3(client)) {
+          const d3 = client.draftR3;
+          const shift = (Number(d3.post[d3.chosen]) - Number(d3.post[d3.rejected])) -
+            (Number(d3.pre[d3.chosen]) - Number(d3.pre[d3.rejected]));
+          r3ShiftTxt = fmtSigned(shift);
+        }
+
+        return '<div class="player-card">' +
+          '<span class="eyebrow harmony">Deine persönliche Gesamtauswertung</span>' +
+          '<h3 style="margin:6px 0 6px 0;">Dein Dissonanz-Profil, ' + escapeHtml(client.name) + '</h3>' +
+          '<p style="margin:0;font-size:0.86rem;color:var(--muted);">Hier kannst du alle deine Antworten aus den 3 Runden und ihre psychologische Bedeutung in Ruhe nachlesen.</p>' +
+          '<div class="summary-kpi-strip">' +
+            '<div class="summary-kpi-cell">' +
+              '<div class="summary-kpi-val">' + r1Clashes + '</div>' +
+              '<div class="summary-kpi-lbl">Alltags-Widersprüche</div>' +
+            '</div>' +
+            '<div class="summary-kpi-cell">' +
+              '<div class="summary-kpi-val">' + r2Rat + '</div>' +
+              '<div class="summary-kpi-lbl">Selbstschutz-Ausreden</div>' +
+            '</div>' +
+            '<div class="summary-kpi-cell">' +
+              '<div class="summary-kpi-val">' + r3ShiftTxt + '</div>' +
+              '<div class="summary-kpi-lbl">Wahl-Spreizung (Pkt.)</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="player-card">' +
+          '<span class="eyebrow">Rückblick Runde 1</span>' +
+          '<h4 style="margin:4px 0 4px 0;font-size:1.02rem;">Anspruch vs. echtes Verhalten</h4>' +
+          buildPersonalR1Detail(client, true) +
+        '</div>' +
+
+        '<div class="player-card">' +
+          '<span class="eyebrow">Rückblick Runde 2</span>' +
+          '<h4 style="margin:4px 0 4px 0;font-size:1.02rem;">Deine Rechtfertigungs-Strategien</h4>' +
+          buildPersonalR2Detail(client, true) +
+        '</div>' +
+
+        '<div class="player-card">' +
+          '<span class="eyebrow">Rückblick Runde 3</span>' +
+          '<h4 style="margin:4px 0 4px 0;font-size:1.02rem;">Dein Vorher-Nachher-Experiment (Brehm, 1956)</h4>' +
+          buildPersonalR3Detail(client, true) +
+        '</div>' +
+
+        '<div class="player-card">' +
+          '<span class="eyebrow harmony">Takeaway für Alltag, Sales &amp; Consulting</span>' +
+          '<div style="background:var(--ink);color:#fff;padding:14px;border-radius:var(--radius-sm);font-weight:600;font-size:0.9rem;margin-top:6px;">' +
+            '„Suche ich gerade nach der besten Lösung – oder nur nach einem klugen Argument für eine längst getroffene Entscheidung?“' +
+          '</div>' +
+        '</div>';
+      }
+
+      /* ---------- Scroll- & Focus-Preserving Render Engine ---------- */
+      let lastMainViewKey = '';
+      let lastSimViewKey = '';
+
+      function getMainViewKey() {
+        if (app.mode === 'host') {
+          return 'host_' + app.host.station;
+        }
+        const p = app.player;
+        return 'player_' + p.id + '_' + p.joined + '_' + p.station + '_' +
+          Boolean(p.submittedLocal[p.station]) + '_' + p.draftR3.step;
+      }
+
+      function getSimViewKey() {
+        const p = app.simPlayer;
+        return 'sim_' + p.id + '_' + p.joined + '_' + p.station + '_' +
+          Boolean(p.submittedLocal[p.station]) + '_' + p.draftR3.step;
+      }
+
+      function captureActiveInput() {
+        const ae = document.activeElement;
+        if (!ae || ae.tagName !== 'INPUT') return null;
+        let selStart = null;
+        let selEnd = null;
+        try {
+          selStart = ae.selectionStart;
+          selEnd = ae.selectionEnd;
+        } catch (e) { /* ignore */ }
+        return {
+          id: ae.id || '',
+          clientField: ae.getAttribute('data-client-input') || '',
+          scope: ae.getAttribute('data-scope') || '',
+          selStart: selStart,
+          selEnd: selEnd
+        };
+      }
+
+      function restoreActiveInput(root, snap) {
+        if (!snap) return;
+        let target = null;
+        if (snap.id) {
+          target = document.getElementById(snap.id);
+        } else if (snap.clientField) {
+          target = root.querySelector('input[data-client-input="' + snap.clientField + '"][data-scope="' + snap.scope + '"]');
+        }
+        if (target) {
+          try {
+            target.focus({ preventScroll: true });
+            if (snap.selStart !== null && snap.selEnd !== null) {
+              target.setSelectionRange(snap.selStart, snap.selEnd);
+            }
+          } catch (e) { /* ignore */ }
+        }
+      }
+
+      function renderAll() {
+        renderTopbar();
+        const root = document.getElementById('appRoot');
+        if (!root) return;
+
+        // Capture scroll positions & focused input before DOM update
+        const prevWinX = window.scrollX || window.pageXOffset || 0;
+        const prevWinY = window.scrollY || window.pageYOffset || 0;
+        const oldPhoneScreen = root.querySelector('.phone-screen');
+        const prevSimScroll = oldPhoneScreen ? oldPhoneScreen.scrollTop : 0;
+        const oldStepper = root.querySelector('.stepper');
+        const prevStepperScroll = oldStepper ? oldStepper.scrollLeft : 0;
+        const activeInputSnap = captureActiveInput();
+
+        const nextMainKey = getMainViewKey();
+        const nextSimKey = getSimViewKey();
+        const mainViewChanged = lastMainViewKey !== '' && nextMainKey !== lastMainViewKey;
+        const simViewChanged = lastSimViewKey !== '' && nextSimKey !== lastSimViewKey;
+
+        // Prevent transient height collapse on mobile browsers during innerHTML replacement
+        if (!mainViewChanged && root.offsetHeight > 0) {
+          root.style.minHeight = root.offsetHeight + 'px';
+        }
+
+        if (app.mode === 'player') {
+          root.innerHTML = '<div class="player-standalone-wrap">' +
+            renderPlayerSurface(app.player, 'player') +
+          '</div>';
+        } else {
+          const simClass = app.showSimulator ? 'workspace with-simulator' : 'workspace';
+          let simHtml = '';
+          if (app.showSimulator) {
+            simHtml = '<aside class="phone-simulator-shell" aria-label="Test-Smartphone">' +
+              '<div class="phone-sim-header">' +
+                '<span>📱 Live Test-Smartphone</span>' +
+                '<button type="button" class="btn btn-secondary btn-sm" style="padding:3px 8px;font-size:0.74rem;" data-action="new-sim-player">+ Neuer Test-Spieler</button>' +
+              '</div>' +
+              '<div class="phone-screen">' +
+                renderPlayerSurface(app.simPlayer, 'sim') +
+              '</div>' +
+            '</aside>';
+          }
+
+          root.innerHTML = '<div class="' + simClass + '">' +
+            '<div>' + renderHostStage() + '</div>' +
+            simHtml +
+          '</div>';
+        }
+
+        // Restore or intentionally reset scroll positions synchronously before paint
+        const newStepper = root.querySelector('.stepper');
+        if (newStepper) {
+          newStepper.scrollLeft = prevStepperScroll;
+        }
+
+        const newPhoneScreen = root.querySelector('.phone-screen');
+        if (newPhoneScreen) {
+          newPhoneScreen.scrollTop = simViewChanged ? 0 : prevSimScroll;
+        }
+
+        if (mainViewChanged) {
+          window.scrollTo(0, 0);
+        } else {
+          window.scrollTo(prevWinX, prevWinY);
+        }
+
+        root.style.minHeight = '';
+        restoreActiveInput(root, activeInputSnap);
+
+        lastMainViewKey = nextMainKey;
+        lastSimViewKey = nextSimKey;
+      }
+
+      /* ---------- Event Delegation ---------- */
+      function getClientByScope(scope) {
+        return scope === 'sim' ? app.simPlayer : app.player;
+      }
+
+      document.addEventListener('input', function (ev) {
+        const t = ev.target;
+        if (!t) return;
+        const field = t.getAttribute('data-client-input');
+        if (field) {
+          const scope = t.getAttribute('data-scope');
+          const client = getClientByScope(scope);
+          client[field] = t.value;
+        }
+      });
+
+      document.addEventListener('click', function (ev) {
+        const btn = ev.target.closest('[data-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-action');
+        const scope = btn.getAttribute('data-scope');
+
+        if (action === 'switch-mode') {
+          app.mode = btn.getAttribute('data-mode');
+          if (app.mode === 'player' && !app.player.roomCode) {
+            app.player.roomCode = app.host.roomCode;
+          }
+          syncMqttSubscription();
+          renderAll();
+          return;
+        }
+
+        if (action === 'toggle-sim') {
+          app.showSimulator = !app.showSimulator;
+          app.simPlayer.roomCode = app.host.roomCode;
+          app.simPlayer.station = app.host.station;
+          app.simPlayer.revealed = app.host.revealed;
+          renderAll();
+          return;
+        }
+
+        if (action === 'new-sim-player') {
+          app.simPlayer = createFreshPlayerClient(app.host.roomCode);
+          app.simPlayer.station = app.host.station;
+          app.simPlayer.revealed = app.host.revealed;
+          renderAll();
+          return;
+        }
+
+        if (action === 'toggle-notes') {
+          app.showNotes = !app.showNotes;
+          renderAll();
+          return;
+        }
+
+        if (action === 'goto-station') {
+          app.host.station = Number(btn.getAttribute('data-station'));
+          app.confirmReset = false;
+          broadcastHostState();
+          renderAll();
+          return;
+        }
+
+        if (action === 'toggle-reveal') {
+          const r = Number(btn.getAttribute('data-round'));
+          app.host.revealed[r] = !app.host.revealed[r];
+          broadcastHostState();
+          renderAll();
+          return;
+        }
+
+        if (action === 'save-base-url') {
+          const inp = document.getElementById('hostUrlInput');
+          if (inp) {
+            app.customBaseUrl = inp.value.trim();
+            app.copiedLink = false;
+            renderAll();
+          }
+          return;
+        }
+
+        if (action === 'copy-join-url') {
+          const url = getJoinUrl();
+          if (url && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(function () {
+              app.copiedLink = true;
+              renderAll();
+              setTimeout(function () {
+                app.copiedLink = false;
+                renderAll();
+              }, 2200);
+            }).catch(function () {});
+          }
+          return;
+        }
+
+        if (action === 'ask-reset') {
+          app.confirmReset = true;
+          renderAll();
+          return;
+        }
+
+        if (action === 'cancel-reset') {
+          app.confirmReset = false;
+          renderAll();
+          return;
+        }
+
+        if (action === 'confirm-reset') {
+          app.confirmReset = false;
+          app.host = {
+            roomCode: randomId(5),
+            station: 0,
+            revealed: { 1: false, 2: false, 3: false },
+            players: {}
+          };
+          app.simPlayer = createFreshPlayerClient(app.host.roomCode);
+          syncMqttSubscription();
+          broadcastHostState();
+          renderAll();
+          return;
+        }
+
+        if (action === 'client-join') {
+          const client = getClientByScope(scope);
+          sendJoinFromClient(client);
+          return;
+        }
+
+        if (action === 'r1-val') {
+          const client = getClientByScope(scope);
+          const topic = btn.getAttribute('data-topic');
+          client.draftR1.values[topic] = Number(btn.getAttribute('data-val'));
+          renderAll();
+          return;
+        }
+
+        if (action === 'r1-act') {
+          const client = getClientByScope(scope);
+          const topic = btn.getAttribute('data-topic');
+          client.draftR1.actions[topic] = btn.getAttribute('data-val') === 'true';
+          renderAll();
+          return;
+        }
+
+        if (action === 'submit-r1') {
+          const client = getClientByScope(scope);
+          submitRoundFromClient(client, 1, client.draftR1);
+          return;
+        }
+
+        if (action === 'r2-pick') {
+          const client = getClientByScope(scope);
+          const ck = btn.getAttribute('data-case');
+          client.draftR2[ck] = btn.getAttribute('data-opt');
+          renderAll();
+          return;
+        }
+
+        if (action === 'submit-r2') {
+          const client = getClientByScope(scope);
+          submitRoundFromClient(client, 2, client.draftR2);
+          return;
+        }
+
+        if (action === 'r3-pre') {
+          const client = getClientByScope(scope);
+          const item = btn.getAttribute('data-item');
+          client.draftR3.pre[item] = Number(btn.getAttribute('data-val'));
+          renderAll();
+          return;
+        }
+
+        if (action === 'r3-to-choice') {
+          const client = getClientByScope(scope);
+          client.draftR3.pair = computeBrehmPair(client.draftR3.pre);
+          client.draftR3.step = 'choice';
+          renderAll();
+          return;
+        }
+
+        if (action === 'r3-choose') {
+          const client = getClientByScope(scope);
+          const chosen = btn.getAttribute('data-chosen');
+          const rejected = client.draftR3.pair[0] === chosen ? client.draftR3.pair[1] : client.draftR3.pair[0];
+          client.draftR3.chosen = chosen;
+          client.draftR3.rejected = rejected;
+          client.draftR3.step = 'post';
+          renderAll();
+          return;
+        }
+
+        if (action === 'r3-post') {
+          const client = getClientByScope(scope);
+          const item = btn.getAttribute('data-item');
+          client.draftR3.post[item] = Number(btn.getAttribute('data-val'));
+          renderAll();
+          return;
+        }
+
+        if (action === 'submit-r3') {
+          const client = getClientByScope(scope);
+          client.draftR3.step = 'done';
+          submitRoundFromClient(client, 3, {
+            pre: client.draftR3.pre,
+            pair: client.draftR3.pair,
+            chosen: client.draftR3.chosen,
+            rejected: client.draftR3.rejected,
+            post: client.draftR3.post
+          });
+          return;
+        }
+      });
+
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Enter') return;
+        const t = ev.target;
+        if (!t) return;
+        if (t.id === 'hostUrlInput') {
+          ev.preventDefault();
+          app.customBaseUrl = t.value.trim();
+          app.copiedLink = false;
+          renderAll();
+        } else if (t.getAttribute('data-client-input')) {
+          ev.preventDefault();
+          const scope = t.getAttribute('data-scope');
+          const client = getClientByScope(scope);
+          client[t.getAttribute('data-client-input')] = t.value;
+          sendJoinFromClient(client);
+        }
+      });
+
+      /* ---------- Startup ---------- */
+      setupBroadcastChannel(getActiveRoomCode());
+      renderAll();
+
+      window.addEventListener('load', function () {
+        connectMqttAll();
+        // Re-render once deferred QR library is ready
+        renderAll();
+      });
+    })();
+  </script>
+</body>
+</html>
