@@ -59,7 +59,6 @@
       font: inherit;
     }
 
-    /* Top Shell */
     .topbar {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -150,6 +149,7 @@
       height: 8px;
       border-radius: 50%;
       background: var(--amber);
+      flex-shrink: 0;
     }
 
     .status-dot.online {
@@ -169,7 +169,6 @@
       letter-spacing: 0.04em;
     }
 
-    /* Buttons */
     .btn {
       display: inline-flex;
       align-items: center;
@@ -245,7 +244,6 @@
       border-color: var(--ink);
     }
 
-    /* Layout Workspace */
     .workspace {
       max-width: 1320px;
       margin: 0 auto;
@@ -269,7 +267,6 @@
       }
     }
 
-    /* Station Stepper */
     .stepper {
       display: flex;
       gap: var(--space-2);
@@ -323,7 +320,6 @@
       text-overflow: ellipsis;
     }
 
-    /* Cards & Typography */
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -375,7 +371,6 @@
       max-width: 760px;
     }
 
-    /* Speaker Notes Banner */
     .speaker-note {
       background: #1e222b;
       color: #f3f4f6;
@@ -395,7 +390,6 @@
       margin-bottom: 4px;
     }
 
-    /* Lobby Grid */
     .lobby-grid {
       display: grid;
       grid-template-columns: 320px minmax(0, 1fr);
@@ -496,6 +490,7 @@
       align-items: center;
       margin-bottom: var(--space-3);
       gap: var(--space-2);
+      flex-wrap: wrap;
     }
 
     .player-chips {
@@ -521,7 +516,6 @@
       font-size: 0.94rem;
     }
 
-    /* Action Bar & Progress */
     .stage-toolbar {
       display: flex;
       align-items: center;
@@ -547,7 +541,6 @@
       color: var(--brand);
     }
 
-    /* Results Grids & Charts */
     .results-grid-3 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
@@ -667,7 +660,6 @@
       flex-wrap: wrap;
     }
 
-    /* Smartphone View & Simulator */
     .phone-simulator-shell {
       background: #1c1f26;
       border-radius: 30px;
@@ -693,12 +685,14 @@
       min-height: 540px;
       max-height: 76vh;
       overflow-y: auto;
+      overflow-anchor: none;
     }
 
     .player-standalone-wrap {
       max-width: 480px;
       margin: 0 auto;
       padding: var(--space-4);
+      overflow-anchor: none;
     }
 
     .player-card {
@@ -708,6 +702,26 @@
       padding: var(--space-5);
       box-shadow: var(--shadow-sm);
       margin-bottom: var(--space-4);
+    }
+
+    .room-discovery-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      font-weight: 600;
+      margin-bottom: var(--space-4);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--ink);
+    }
+
+    .room-discovery-banner.found {
+      background: var(--harmony-soft);
+      border-color: #b2e2d2;
+      color: var(--harmony);
     }
 
     .scale-row {
@@ -804,6 +818,7 @@
       border: 1px solid #cad4ff;
       font-size: 0.9rem;
       margin-top: var(--space-3);
+      line-height: 1.45;
     }
 
     .recap-list {
@@ -979,7 +994,7 @@
       display: none !important;
     }
   </style>
-<style data-link-removed-style>a[data-link-removed],a[href*="zPythonSafez"]:not([onclick]){pointer-events:none!important;cursor:default!important;opacity:.6}</style></head>
+</head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
@@ -990,7 +1005,7 @@
         </div>
         <div>
           <p class="brand-title">Dissonanz Live</p>
-          <p class="brand-sub">Wirtschaftspsychologie · WI Sales &amp; Consulting (10–15 Min.)</p>
+          <p class="brand-sub">Wirtschaftspsychologie · WI Sales &amp; Consulting · v4.0</p>
         </div>
       </div>
 
@@ -1005,6 +1020,8 @@
       'use strict';
 
       /* ---------- Constants & Seminar Content ---------- */
+      const APP_VERSION = 'v4.0';
+
       const TOPICS_R1 = [
         {
           key: 'eco',
@@ -1069,9 +1086,39 @@
         4: 'Zeitplan (Min. 12–14 | Fazit & Brücke zur Wirtschaftspsychologie): „Ob beim eigenen Smartphone-Kauf, im After-Sales-Management mit Kunden oder im Change-Projekt beim Consulting: Kognitive Dissonanz steuert täglich, wie Menschen Entscheidungen im Nachhinein verteidigen.“'
       };
 
-      const BROKER_URLS = [
-        'wss://broker.emqx.io:8084/mqtt',
-        'wss://broker.hivemq.com:8884/mqtt'
+      const STRATEGY_INFO_R2 = {
+        add: {
+          badge: 'Mentaler Selbstschutz',
+          badgeCls: 'tension',
+          name: 'Neue Rechtfertigung addieren (Konsonanz hinzufügen)',
+          explain: 'Dein Gehirn legt nachträglich neue Pluspunkte auf die Waagschale (z. B. Wiederverkaufswert oder spätere Skalierbarkeit), damit sich die Entscheidung wieder logisch und stimmig anfühlt.'
+        },
+        trivial: {
+          badge: 'Mentaler Selbstschutz',
+          badgeCls: 'tension',
+          name: 'Widerspruch kleinrechnen (Trivialisierung)',
+          explain: 'Durch Herunterrechnen auf kleine Beträge oder „nur ein paar Klicks“ wirkt der Nachteil plötzlich harmlos – die innere Spannung nimmt sofort ab.'
+        },
+        blame: {
+          badge: 'Mentaler Selbstschutz',
+          badgeCls: 'tension',
+          name: 'Äußere Umstände anführen',
+          explain: 'Wenn Sachzwänge oder ein ungenaues Briefing verantwortlich sind, bleibt das eigene Selbstbild als vernünftige*r Entscheider*in unangetastet.'
+        },
+        change: {
+          badge: 'Echte Kurskorrektur',
+          badgeCls: 'harmony',
+          name: 'Entscheidung ehrlich korrigieren',
+          explain: 'Der unbequemste, aber rationalste Weg: Du hast den Widerspruch nicht schöngeredet, sondern Kauf bzw. Projektkurs konsequent korrigiert.'
+        }
+      };
+
+      /* Four parallel pure-WSS MQTT brokers (including TWO on TCP Port 443 for strict firewalls) */
+      const BROKER_CONFIGS = [
+        { name: 'Shiftr-443', url: 'wss://public.cloud.shiftr.io', opts: { username: 'public', password: 'public' } },
+        { name: 'Eclipse-443', url: 'wss://mqtt.eclipseprojects.io:443/mqtt', opts: {} },
+        { name: 'EMQX', url: 'wss://broker.emqx.io:8084/mqtt', opts: {} },
+        { name: 'HiveMQ', url: 'wss://broker.hivemq.com:8884/mqtt', opts: {} }
       ];
 
       /* ---------- Safe Storage Helpers ---------- */
@@ -1111,19 +1158,19 @@
       }
 
       /* ---------- Application State ---------- */
-      const savedHostJson = safeGet('dissonanz_host_v1');
+      const savedHostJson = safeGet('dissonanz_host_v4');
       let parsedHost = null;
       if (savedHostJson) {
         try { parsedHost = JSON.parse(savedHostJson); } catch (e) { parsedHost = null; }
       }
 
       const app = {
-        mode: initialJoinRoom ? 'player' : 'host', // 'host' | 'player'
+        mode: initialJoinRoom ? 'player' : 'host',
         showSimulator: false,
         showNotes: false,
         confirmReset: false,
         copiedLink: false,
-        netStatus: 'connecting', // 'online' | 'local' | 'connecting'
+        connectedCount: 0,
         customBaseUrl: getDefaultBaseUrl(),
 
         host: parsedHost || {
@@ -1133,10 +1180,7 @@
           players: {}
         },
 
-        // Standalone player state (when opened on smartphone via QR or switched to player mode)
         player: createFreshPlayerClient(initialJoinRoom),
-
-        // Embedded Test-Handy state (for quick dry-run right next to Host screen)
         simPlayer: createFreshPlayerClient('')
       };
 
@@ -1147,9 +1191,9 @@
           id: 'P_' + randomId(8),
           roomCode: roomCode || '',
           name: '',
+          hostSeen: false,
           joining: false,
           joinStartedAt: 0,
-          joinRetries: 0,
           showJoinDiag: false,
           joined: false,
           joinError: '',
@@ -1163,7 +1207,7 @@
           },
           draftR2: { case1: null, case2: null },
           draftR3: {
-            step: 'pre', // 'pre' | 'choice' | 'post' | 'done'
+            step: 'pre',
             pre: { A: null, B: null, C: null, D: null },
             pair: null,
             chosen: null,
@@ -1175,31 +1219,25 @@
       }
 
       function persistHost() {
-        safeSet('dissonanz_host_v1', JSON.stringify(app.host));
+        safeSet('dissonanz_host_v4', JSON.stringify(app.host));
       }
 
-      /* ---------- Triple-Redundant Networking (Port-443 WSS/HTTPS + PeerJS + MQTT WSS + Local) ---------- */
+      /* ---------- Multi-Broker Port-443 WSS + PeerJS Classroom Sync Engine ---------- */
+      const TOPIC_NS = 'dissonanz_live_v4/';
       const seenMsgIds = new Set();
       let bcChannel = null;
       const mqttClients = [];
       const subscribedRoomsByClient = new WeakMap();
 
-      // Port-443 HTTPS/WSS Relay (ntfy.sh - pierces strict firewalls where 8084/UDP are blocked)
-      let ntfyWs = null;
-      let ntfyRoom = '';
-      let ntfyConnected = false;
-      let ntfyReconnectTimer = null;
-
-      // PeerJS WebRTC DataChannel (Port-443 signaling)
       let hostPeer = null;
       let hostPeerRoom = '';
       const hostPeerConns = [];
       let playerPeer = null;
       let playerPeerConn = null;
       let playerPeerTargetRoom = '';
-      let peerConnected = false;
+      let p2pDataOpen = false;
 
-      let retryTimer = null;
+      let heartbeatTimer = null;
 
       function makeEnvelope(type, roomCode, payload) {
         return {
@@ -1214,117 +1252,59 @@
         if (typeof BroadcastChannel === 'undefined' || !roomCode) return;
         try {
           if (bcChannel) bcChannel.close();
-          bcChannel = new BroadcastChannel('dissonanz_room_' + roomCode);
+          bcChannel = new BroadcastChannel('dissonanz_room_v4_' + roomCode);
           bcChannel.onmessage = function (ev) {
             if (ev && ev.data) handleIncomingEnvelope(ev.data);
           };
-        } catch (e) {
-          /* ignore */
-        }
+        } catch (e) { /* ignore */ }
       }
 
       function updateNetStatus() {
-        const mqttOk = mqttClients.some(function (c) { return c && c.connected; });
-        const anyOnline = mqttOk || ntfyConnected || peerConnected;
-        app.netStatus = anyOnline ? 'online' : 'local';
+        let count = 0;
+        mqttClients.forEach(function (c) {
+          if (c && c.connected) count++;
+        });
+        if (p2pDataOpen) count++;
+        app.connectedCount = count;
         renderTopbar();
       }
 
-      function onTransportReady() {
+      function getActiveRoomCode() {
+        return app.mode === 'host' ? app.host.roomCode : app.player.roomCode;
+      }
+
+      function onChannelReady() {
         updateNetStatus();
         if (app.mode === 'host') {
           broadcastHostState();
         }
         const p = app.player;
-        if ((p.joining || p.joined) && p.roomCode && p.name) {
-          dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', p.roomCode, {
-            id: p.id,
-            name: p.name
-          }));
+        if (app.mode === 'player' && p.roomCode) {
+          // Request immediate state from Host even before clicking Join
+          dispatchEnvelope('cmd', makeEnvelope('PLAYER_HELLO', p.roomCode, { id: p.id }), false);
+          if ((p.joining || p.joined) && p.name) {
+            dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', p.roomCode, {
+              id: p.id,
+              name: p.name
+            }), false);
+          }
         }
       }
 
-      /* 1. Port-443 Native WebSocket + HTTPS Simple-POST Relay */
-      function syncNtfyRelay(code) {
-        const clean = (code || '').toUpperCase().trim();
-        if (!clean || typeof WebSocket === 'undefined') return;
-        if (ntfyWs && ntfyRoom === clean && (ntfyWs.readyState === WebSocket.OPEN || ntfyWs.readyState === WebSocket.CONNECTING)) {
-          return;
-        }
-        if (ntfyReconnectTimer) {
-          clearTimeout(ntfyReconnectTimer);
-          ntfyReconnectTimer = null;
-        }
-        if (ntfyWs) {
-          try { ntfyWs.onclose = null; ntfyWs.close(); } catch (e) { /* ignore */ }
-          ntfyWs = null;
-        }
-        ntfyRoom = clean;
-        ntfyConnected = false;
+      /* PeerJS WebRTC over Port-443 Signaling + Multi-STUN */
+      const ICE_SERVERS = [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:global.stun.twilio.com:3478' }
+      ];
 
-        const topic = 'diss_live_v3_' + clean.toLowerCase();
-        try {
-          const ws = new WebSocket('wss://ntfy.sh/' + topic + '/ws?since=20m');
-          ntfyWs = ws;
-
-          ws.onopen = function () {
-            if (ntfyWs !== ws) return;
-            ntfyConnected = true;
-            onTransportReady();
-          };
-
-          ws.onmessage = function (ev) {
-            if (!ev || !ev.data) return;
-            try {
-              const outer = JSON.parse(ev.data);
-              if (outer && outer.event === 'message' && outer.message) {
-                const inner = JSON.parse(outer.message);
-                handleIncomingEnvelope(inner);
-              }
-            } catch (e) {
-              /* ignore non-envelope */
-            }
-          };
-
-          ws.onerror = function () {
-            updateNetStatus();
-          };
-
-          ws.onclose = function () {
-            if (ntfyWs !== ws) return;
-            ntfyConnected = false;
-            ntfyWs = null;
-            updateNetStatus();
-            ntfyReconnectTimer = setTimeout(function () {
-              const active = getActiveRoomCode();
-              if (active) syncNtfyRelay(active);
-            }, 4000);
-          };
-        } catch (e) {
-          updateNetStatus();
-        }
-      }
-
-      function publishNtfy(envelope, serialized) {
-        if (!envelope.roomCode || typeof fetch === 'undefined') return;
-        const topic = 'diss_live_v3_' + envelope.roomCode.toLowerCase();
-        try {
-          fetch('about:invalid#zPythonSafez' + topic, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-            body: serialized
-          }).catch(function () {});
-        } catch (e) { /* ignore */ }
-      }
-
-      /* 2. PeerJS WebRTC over Port-443 Signaling */
       function syncPeerJs() {
         if (typeof window.Peer === 'undefined') return;
         const code = (getActiveRoomCode() || '').toUpperCase().trim();
         if (!code) return;
 
         if (app.mode === 'host') {
-          const desiredPeerId = 'diss-v3-host-' + code.toLowerCase();
+          const desiredPeerId = 'diss-v4-host-' + code.toLowerCase();
           if (hostPeer && hostPeerRoom === code && !hostPeer.destroyed) return;
           if (hostPeer) {
             try { hostPeer.destroy(); } catch (e) { /* ignore */ }
@@ -1333,15 +1313,13 @@
           }
           hostPeerRoom = code;
           try {
-            const p = new window.Peer(desiredPeerId);
+            const p = new window.Peer(desiredPeerId, { config: { iceServers: ICE_SERVERS } });
             hostPeer = p;
-            p.on('open', function () {
-              peerConnected = true;
-              onTransportReady();
-            });
             p.on('connection', function (conn) {
               hostPeerConns.push(conn);
               conn.on('open', function () {
+                p2pDataOpen = true;
+                updateNetStatus();
                 try {
                   conn.send(makeEnvelope('HOST_STATE', app.host.roomCode, buildPublicState()));
                 } catch (e) { /* ignore */ }
@@ -1355,15 +1333,11 @@
               });
             });
             p.on('error', function () { updateNetStatus(); });
-            p.on('disconnected', function () {
-              peerConnected = false;
-              updateNetStatus();
-            });
           } catch (e) { /* ignore */ }
         } else {
           if (!playerPeer || playerPeer.destroyed) {
             try {
-              playerPeer = new window.Peer();
+              playerPeer = new window.Peer({ config: { iceServers: ICE_SERVERS } });
               playerPeer.on('open', function () {
                 connectPlayerToHostPeer(code);
               });
@@ -1380,11 +1354,11 @@
         if (playerPeerConn && playerPeerConn.open && playerPeerTargetRoom === code) return;
         playerPeerTargetRoom = code;
         try {
-          const conn = playerPeer.connect('diss-v3-host-' + code.toLowerCase(), { reliable: true });
+          const conn = playerPeer.connect('diss-v4-host-' + code.toLowerCase(), { reliable: true });
           playerPeerConn = conn;
           conn.on('open', function () {
-            peerConnected = true;
-            onTransportReady();
+            p2pDataOpen = true;
+            onChannelReady();
           });
           conn.on('data', function (data) {
             if (data && typeof data === 'object') {
@@ -1394,48 +1368,50 @@
             }
           });
           conn.on('close', function () {
-            peerConnected = false;
+            p2pDataOpen = false;
             updateNetStatus();
           });
           conn.on('error', function () {
-            peerConnected = false;
+            p2pDataOpen = false;
             updateNetStatus();
           });
         } catch (e) { /* ignore */ }
       }
 
-      /* 3. MQTT over Secure WebSockets */
+      /* Multi-Broker MQTT over WSS (Port 443 + Port 8084/8884) */
       function connectMqttAll() {
         if (typeof window.mqtt === 'undefined') {
           updateNetStatus();
           return;
         }
 
-        BROKER_URLS.forEach(function (url, idx) {
+        BROKER_CONFIGS.forEach(function (cfg, idx) {
           try {
-            const client = window.mqtt.connect(url, {
-              connectTimeout: 6000,
-              reconnectPeriod: 4500,
+            const connectOpts = Object.assign({
+              connectTimeout: 6500,
+              reconnectPeriod: 4000,
               clean: true,
-              clientId: 'diss_' + idx + '_' + randomId(8)
-            });
+              clientId: 'dv4_' + idx + '_' + randomId(8)
+            }, cfg.opts || {});
+
+            const client = window.mqtt.connect(cfg.url, connectOpts);
             mqttClients.push(client);
 
             client.on('connect', function () {
-              syncMqttSubscription();
-              onTransportReady();
+              subscribedRoomsByClient.delete(client);
+              subscribeClientToRoom(client, getActiveRoomCode());
+              updateNetStatus();
             });
 
             client.on('message', function (_topic, message) {
               try {
                 const data = JSON.parse(message.toString());
                 handleIncomingEnvelope(data);
-              } catch (e) {
-                /* ignore malformed */
-              }
+              } catch (e) { /* ignore malformed */ }
             });
 
             client.on('offline', updateNetStatus);
+            client.on('close', updateNetStatus);
             client.on('error', updateNetStatus);
           } catch (e) {
             updateNetStatus();
@@ -1443,36 +1419,40 @@
         });
       }
 
-      function getActiveRoomCode() {
-        return app.mode === 'host' ? app.host.roomCode : app.player.roomCode;
+      function subscribeClientToRoom(client, rawCode) {
+        const code = (rawCode || '').toUpperCase().trim();
+        if (!client || !client.connected || !code) return;
+        const prev = subscribedRoomsByClient.get(client);
+        if (prev === code) return;
+
+        if (prev) {
+          try {
+            client.unsubscribe(TOPIC_NS + prev + '/state');
+            client.unsubscribe(TOPIC_NS + prev + '/cmd');
+          } catch (e) { /* ignore */ }
+        }
+        subscribedRoomsByClient.set(client, code);
+
+        client.subscribe([TOPIC_NS + code + '/state', TOPIC_NS + code + '/cmd'], { qos: 0 }, function (err) {
+          if (!err) {
+            onChannelReady();
+          }
+        });
       }
 
-      function syncMqttSubscription() {
+      function syncAllTransports() {
         const code = (getActiveRoomCode() || '').toUpperCase().trim();
         setupBroadcastChannel(code);
         if (!code) return;
 
-        syncNtfyRelay(code);
         syncPeerJs();
-
         mqttClients.forEach(function (client) {
-          if (!client || !client.connected) return;
-          const prev = subscribedRoomsByClient.get(client);
-          if (prev === code) return;
-          if (prev) {
-            try {
-              client.unsubscribe('dissonanz_sem_v3/' + prev + '/state');
-              client.unsubscribe('dissonanz_sem_v3/' + prev + '/cmd');
-            } catch (e) { /* ignore */ }
-          }
-          subscribedRoomsByClient.set(client, code);
-          client.subscribe('dissonanz_sem_v3/' + code + '/state', { qos: 0 });
-          client.subscribe('dissonanz_sem_v3/' + code + '/cmd', { qos: 0 });
+          subscribeClientToRoom(client, code);
         });
       }
 
-      function dispatchEnvelope(channelKind, envelope, skipExternalRelay) {
-        // 1. In-page direct delivery (supports Host <-> Simulator & mode switching)
+      function dispatchEnvelope(channelKind, envelope, localOnly) {
+        // 1. In-page direct delivery (Simulator <-> Host)
         handleIncomingEnvelope(envelope);
 
         // 2. Same-browser tabs
@@ -1480,10 +1460,10 @@
           try { bcChannel.postMessage(envelope); } catch (e) { /* ignore */ }
         }
 
-        if (!envelope.roomCode || skipExternalRelay) return;
+        if (!envelope.roomCode || localOnly) return;
         const serialized = JSON.stringify(envelope);
 
-        // 3. PeerJS WebRTC DataChannel
+        // 3. PeerJS DataChannel
         if (app.mode === 'host') {
           hostPeerConns.forEach(function (conn) {
             if (conn && conn.open) {
@@ -1494,17 +1474,14 @@
           try { playerPeerConn.send(envelope); } catch (e) { /* ignore */ }
         }
 
-        // 4. Cross-device WebSocket MQTT across redundant brokers
-        const topic = 'dissonanz_sem_v3/' + envelope.roomCode + '/' + channelKind;
-        const opts = channelKind === 'state' ? { qos: 0, retain: true } : { qos: 0 };
+        // 4. All connected WSS MQTT brokers (Port 443 + Global Clusters)
+        const topic = TOPIC_NS + envelope.roomCode + '/' + channelKind;
+        const pubOpts = channelKind === 'state' ? { qos: 0, retain: true } : { qos: 0 };
         mqttClients.forEach(function (client) {
           if (client && client.connected) {
-            try { client.publish(topic, serialized, opts); } catch (e) { /* ignore */ }
+            try { client.publish(topic, serialized, pubOpts); } catch (e) { /* ignore */ }
           }
         });
-
-        // 5. Port-443 HTTPS Relay (pierces firewalls blocking MQTT ports & UDP)
-        publishNtfy(envelope, serialized);
       }
 
       function buildPublicState() {
@@ -1527,7 +1504,7 @@
       function broadcastHostState() {
         persistHost();
         const env = makeEnvelope('HOST_STATE', app.host.roomCode, buildPublicState());
-        dispatchEnvelope('state', env);
+        dispatchEnvelope('state', env, false);
       }
 
       function handleIncomingEnvelope(env) {
@@ -1535,14 +1512,20 @@
         seenMsgIds.add(env.msgId);
 
         if (env.type === 'HOST_STATE') {
-          applyHostStateToClient(app.player, env.payload);
-          applyHostStateToClient(app.simPlayer, env.payload);
-          renderAll();
+          const changedP = applyHostStateToClient(app.player, env.payload);
+          const changedS = applyHostStateToClient(app.simPlayer, env.payload);
+          if (changedP || changedS) {
+            renderAll();
+          }
           return;
         }
 
-        // Host handles incoming commands if roomCode matches
-        if (env.roomCode === app.host.roomCode) {
+        // Host handles incoming commands for its roomCode
+        if (env.roomCode === app.host.roomCode && app.mode === 'host') {
+          if (env.type === 'PLAYER_HELLO') {
+            broadcastHostState();
+            return;
+          }
           if (env.type === 'PLAYER_JOIN') {
             const p = env.payload;
             if (p && p.id && p.name) {
@@ -1581,34 +1564,56 @@
       }
 
       function applyHostStateToClient(client, pub) {
-        if (!pub || !client.roomCode) return;
-        if (pub.roomCode !== client.roomCode.toUpperCase().trim()) return;
+        if (!pub || !client.roomCode) return false;
+        if (pub.roomCode !== client.roomCode.toUpperCase().trim()) return false;
+        if (pub.ts && client.lastStateTs && pub.ts < client.lastStateTs) return false;
 
-        // Ignore older replayed state snapshots
-        if (pub.ts && client.lastStateTs && pub.ts < client.lastStateTs) return;
+        let changed = false;
+        if (!client.hostSeen) {
+          client.hostSeen = true;
+          changed = true;
+        }
         if (pub.ts) client.lastStateTs = pub.ts;
 
         const isListedInHost = pub.joinedIds && pub.joinedIds.indexOf(client.id) !== -1;
         if (isListedInHost) {
+          if (!client.joined || client.joining || client.showJoinDiag) {
+            changed = true;
+          }
           client.joined = true;
           client.joining = false;
           client.showJoinDiag = false;
           client.joinError = '';
         } else if (client.joined && client.name) {
-          // Host restarted or missed join -> re-announce automatically
           dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', client.roomCode, {
             id: client.id,
             name: client.name
-          }));
+          }), false);
         }
 
-        client.station = pub.station;
-        client.revealed = pub.revealed || { 1: false, 2: false, 3: false };
-        if (pub.submittedIds) {
-          client.ack[1] = pub.submittedIds[1].indexOf(client.id) !== -1;
-          client.ack[2] = pub.submittedIds[2].indexOf(client.id) !== -1;
-          client.ack[3] = pub.submittedIds[3].indexOf(client.id) !== -1;
+        if (client.station !== pub.station) {
+          client.station = pub.station;
+          changed = true;
         }
+
+        const nextRev = pub.revealed || { 1: false, 2: false, 3: false };
+        if (Boolean(client.revealed[1]) !== Boolean(nextRev[1]) ||
+            Boolean(client.revealed[2]) !== Boolean(nextRev[2]) ||
+            Boolean(client.revealed[3]) !== Boolean(nextRev[3])) {
+          client.revealed = { 1: !!nextRev[1], 2: !!nextRev[2], 3: !!nextRev[3] };
+          changed = true;
+        }
+
+        if (pub.submittedIds) {
+          [1, 2, 3].forEach(function (r) {
+            const nextAck = pub.submittedIds[r].indexOf(client.id) !== -1;
+            if (client.ack[r] !== nextAck) {
+              client.ack[r] = nextAck;
+              changed = true;
+            }
+          });
+        }
+        return changed;
       }
 
       function sendJoinFromClient(client, isSim) {
@@ -1629,49 +1634,52 @@
         client.joinError = '';
         client.joining = true;
         client.joinStartedAt = Date.now();
-        client.joinRetries = 0;
         client.showJoinDiag = false;
 
         if (!isSim) {
-          syncMqttSubscription();
+          syncAllTransports();
           connectPlayerToHostPeer(cleanRoom);
         }
 
-        const env = makeEnvelope('PLAYER_JOIN', cleanRoom, {
+        dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', cleanRoom, {
           id: client.id,
           name: cleanName
-        });
-        dispatchEnvelope('cmd', env, Boolean(isSim));
+        }), Boolean(isSim));
         renderAll();
       }
 
       function submitRoundFromClient(client, round, data, isSim) {
         client.submittedLocal[round] = true;
-        const env = makeEnvelope('PLAYER_SUBMIT', client.roomCode, {
+        dispatchEnvelope('cmd', makeEnvelope('PLAYER_SUBMIT', client.roomCode, {
           id: client.id,
           name: client.name || 'Gast',
           round: round,
           data: data
-        });
-        dispatchEnvelope('cmd', env, Boolean(isSim));
+        }), Boolean(isSim));
         renderAll();
       }
 
-      // Automatic background delivery retry for Join & Submissions across classroom Wi-Fi / 5G
-      retryTimer = setInterval(function () {
+      // Active bidirectional heartbeat (zero reliance on broker retain) + continuous delivery retry
+      heartbeatTimer = setInterval(function () {
+        if (app.mode === 'host' && app.connectedCount > 0) {
+          broadcastHostState();
+        }
+
         const p = app.player;
-        if (p.joining && !p.joined && p.roomCode && p.name) {
-          p.joinRetries = (p.joinRetries || 0) + 1;
-          if (Date.now() - p.joinStartedAt > 5000 && !p.showJoinDiag) {
-            p.showJoinDiag = true;
-            renderAll();
+        if (app.mode === 'player' && p.roomCode) {
+          if (!p.hostSeen && app.connectedCount > 0) {
+            dispatchEnvelope('cmd', makeEnvelope('PLAYER_HELLO', p.roomCode, { id: p.id }), false);
           }
-          if (p.joinRetries <= 8) {
+          if (p.joining && !p.joined && p.name) {
+            if (Date.now() - p.joinStartedAt > 5000 && !p.showJoinDiag) {
+              p.showJoinDiag = true;
+              renderAll();
+            }
             connectPlayerToHostPeer(p.roomCode);
             dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', p.roomCode, {
               id: p.id,
               name: p.name
-            }));
+            }), false);
           }
         }
 
@@ -1701,7 +1709,7 @@
             }
           });
         });
-      }, 3500);
+      }, 2500);
 
       /* ---------- Calculations & Experiment Analytics ---------- */
       function computeBrehmPair(pre) {
@@ -1714,7 +1722,6 @@
             const k2 = keys[j];
             const v1 = Number(pre[k1] || 5);
             const v2 = Number(pre[k2] || 5);
-            // High attractiveness + minimal difference = maximum decision conflict (Brehm 1956)
             const score = (v1 + v2) - 2.5 * Math.abs(v1 - v2);
             if (score > bestScore) {
               bestScore = score;
@@ -1841,12 +1848,12 @@
           .replace(/"/g, '&quot;');
       }
 
-      /* ---------- QR Code Generation ---------- */
+      /* ---------- QR Code Generation (with cache-busting v=4 parameter) ---------- */
       function getJoinUrl() {
         const base = (app.customBaseUrl || '').trim();
         if (!base) return '';
         const sep = base.indexOf('?') === -1 ? '?' : '&';
-        return base + sep + 'room=' + encodeURIComponent(app.host.roomCode);
+        return base + sep + 'room=' + encodeURIComponent(app.host.roomCode) + '&v=4';
       }
 
       function buildQrMarkup(joinUrl) {
@@ -1861,9 +1868,7 @@
             qr.addData(joinUrl);
             qr.make();
             return qr.createSvgTag({ cellSize: 4, margin: 1, scalable: true });
-          } catch (e) {
-            /* fallback below */
-          }
+          } catch (e) { /* fallback below */ }
         }
         return '<div style="padding:12px;font-size:0.8rem;color:var(--muted);">QR-Modul lädt… Nutze Raum-Code <strong>' +
           escapeHtml(app.host.roomCode) + '</strong></div>';
@@ -1874,10 +1879,11 @@
         const el = document.getElementById('topbarControls');
         if (!el) return;
 
-        const dotClass = app.netStatus === 'online' ? 'status-dot online' : 'status-dot';
-        const netLabel = app.netStatus === 'online'
-          ? 'Live-Raum verbunden'
-          : 'Lokal / Vorschau-Modus';
+        const isOnline = app.connectedCount > 0;
+        const dotClass = isOnline ? 'status-dot online' : 'status-dot';
+        const netLabel = isOnline
+          ? 'Live verbunden (' + app.connectedCount + (app.connectedCount === 1 ? ' Kanal' : ' Kanäle') + ')'
+          : 'Verbinde Live-Server…';
 
         if (app.mode === 'player') {
           el.innerHTML =
@@ -2257,33 +2263,7 @@
         '</section>';
       }
 
-      const STRATEGY_INFO_R2 = {
-        add: {
-          badge: 'Mentaler Selbstschutz',
-          badgeCls: 'tension',
-          name: 'Neue Rechtfertigung addieren (Konsonanz hinzufügen)',
-          explain: 'Dein Gehirn legt nachträglich neue Pluspunkte auf die Waagschale (z. B. Wiederverkaufswert oder spätere Skalierbarkeit), damit sich die Entscheidung wieder logisch und stimmig anfühlt.'
-        },
-        trivial: {
-          badge: 'Mentaler Selbstschutz',
-          badgeCls: 'tension',
-          name: 'Widerspruch kleinrechnen (Trivialisierung)',
-          explain: 'Durch Herunterrechnen auf kleine Beträge oder „nur ein paar Klicks“ wirkt der Nachteil plötzlich harmlos – die innere Spannung nimmt sofort ab.'
-        },
-        blame: {
-          badge: 'Mentaler Selbstschutz',
-          badgeCls: 'tension',
-          name: 'Äußere Umstände anführen',
-          explain: 'Wenn Sachzwänge oder ein ungenaues Briefing verantwortlich sind, bleibt das eigene Selbstbild als vernünftige*r Entscheider*in unangetastet.'
-        },
-        change: {
-          badge: 'Echte Kurskorrektur',
-          badgeCls: 'harmony',
-          name: 'Entscheidung ehrlich korrigieren',
-          explain: 'Der unbequemste, aber rationalste Weg: Du hast den Widerspruch nicht schöngeredet, sondern Kauf bzw. Projektkurs konsequent korrigiert.'
-        }
-      };
-
+      /* ---------- Personal Smartphone Evaluation Builders ---------- */
       function hasCompletedR1(client) {
         const d = client.draftR1;
         return client.submittedLocal[1] && TOPICS_R1.every(function (t) {
@@ -2460,29 +2440,49 @@
           '</div>';
       }
 
-      /* ---------- Player View Rendering (reused for Smartphone & Embedded Test-Handy) ---------- */
+      /* ---------- Player View Rendering ---------- */
       function renderPlayerSurface(client, scopePrefix) {
         if (!client.joined) {
+          const isSim = scopePrefix === 'sim';
           const btnLabel = client.joining
             ? 'Verbinde mit Raum ' + escapeHtml(client.roomCode) + ' … (Erneut senden)'
             : 'Jetzt beitreten';
 
+          let discoveryBanner = '';
+          if (!isSim && client.roomCode) {
+            if (client.hostSeen) {
+              discoveryBanner = '<div class="room-discovery-banner found">' +
+                '<span>🟢</span><span>Raum <strong>' + escapeHtml(client.roomCode) + '</strong> gefunden – Live-Verbindung zum Host steht!</span>' +
+              '</div>';
+            } else if (app.connectedCount > 0) {
+              discoveryBanner = '<div class="room-discovery-banner">' +
+                '<span>🟡</span><span>Server verbunden – suche Host-Raum <strong>' + escapeHtml(client.roomCode) + '</strong>…</span>' +
+              '</div>';
+            } else {
+              discoveryBanner = '<div class="room-discovery-banner">' +
+                '<span>🟠</span><span>Verbinde mit Live-Server…</span>' +
+              '</div>';
+            }
+          }
+
           let diagHtml = '';
           if (client.joining && client.showJoinDiag) {
             diagHtml = '<div style="margin-top:14px;padding:12px;border-radius:var(--radius-sm);background:var(--amber-soft);border:1px solid #f59e0b;font-size:0.82rem;color:var(--ink);line-height:1.45;">' +
-              '<strong>Noch keine Rückmeldung vom Host für Raum „' + escapeHtml(client.roomCode) + '“.</strong><br>' +
-              'Bitte kurz prüfen:<br>' +
-              '1. Ist auf deinem Laptop wirklich die veröffentlichte <strong>GitHub-Pages-Seite</strong> offen (nicht nur die Vorschau hier im Chat)?<br>' +
-              '2. Steht oben links auf dem Laptop exakt derselbe Raum-Code <strong>' + escapeHtml(client.roomCode) + '</strong>?' +
+              '<strong>Noch keine Bestätigung vom Host für Raum „' + escapeHtml(client.roomCode) + '“.</strong><br>' +
+              'Bitte kurz am Laptop prüfen:<br>' +
+              '1. Steht oben unter „Dissonanz Live“ schon <strong>' + APP_VERSION + '</strong>? (GitHub braucht nach dem Upload ca. 1–2 Min. – hänge am Laptop ggf. <code>?v=4</code> an die Adresse an.)<br>' +
+              '2. Leuchtet oben rechts am Laptop <strong>„Live verbunden“</strong> grün und stimmt der Raum-Code <strong>' + escapeHtml(client.roomCode) + '</strong> überein?' +
             '</div>';
           } else if (client.joining) {
-            diagHtml = '<p style="margin:10px 0 0 0;font-size:0.82rem;color:var(--brand);font-weight:600;text-align:center;">Anmeldung gesendet – warte auf Bestätigung vom Host-Laptop…</p>';
+            diagHtml = '<p style="margin:10px 0 0 0;font-size:0.82rem;color:var(--brand);font-weight:600;text-align:center;">Anmeldung gesendet – warte auf Bestätigung vom Host…</p>';
           }
 
           return '<div class="player-card">' +
-            '<span class="eyebrow">Teilnahme per Smartphone</span>' +
+            '<span class="eyebrow">Teilnahme per Smartphone · ' + APP_VERSION + '</span>' +
             '<h2 style="margin:0 0 8px 0;font-size:1.3rem;">Dem Experiment beitreten</h2>' +
-            '<p style="margin:0 0 16px 0;font-size:0.88rem;color:var(--muted);">Deine Antworten sind im Hörsaal anonym – der Spitzname erscheint nur in der Lobby.</p>' +
+            '<p style="margin:0 0 14px 0;font-size:0.88rem;color:var(--muted);">Deine Antworten sind im Hörsaal anonym – der Spitzname erscheint nur in der Lobby.</p>' +
+
+            discoveryBanner +
 
             '<div style="margin-bottom:12px;">' +
               '<label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:4px;">Raum-Code</label>' +
@@ -2512,7 +2512,7 @@
             '<div class="player-card" style="text-align:center;padding:32px 20px;">' +
               '<span class="eyebrow harmony">Verbunden ✓</span>' +
               '<h3 style="margin:8px 0;">Du bist im Raum!</h3>' +
-              '<p style="margin:0;color:var(--muted);font-size:0.9rem;">Schau nach vorn auf die Leinwand – sobald der Host <strong>Runde 1</strong> startet, erscheinen die Fragen automatisch hier auf deinem Display.</p>' +
+              '<p style="margin:0;color:var(--muted);font-size:0.9rem;">Dein Name steht jetzt vorn in der Lobby. Sobald der Host <strong>Runde 1</strong> startet, erscheinen die Fragen automatisch hier auf deinem Display.</p>' +
             '</div>';
         }
 
@@ -2539,7 +2539,7 @@
 
         let html = '<div class="player-card">' +
           '<span class="eyebrow">Runde 1 · Selbstcheck</span>' +
-          '<h3 style="margin:0 0 4px 0;">Werte & echter Alltag</h3>' +
+          '<h3 style="margin:0 0 4px 0;">Werte &amp; echter Alltag</h3>' +
           '<p style="margin:0 0 16px 0;font-size:0.82rem;color:var(--muted);">1 = gar nicht wichtig · 5 = sehr wichtig</p>';
 
         TOPICS_R1.forEach(function (t) {
@@ -2647,8 +2647,7 @@
           '</div>';
         }
 
-        // step === 'post'
-        const allPost = ITEMS_R3.every(function (i) { return d.post[itemKeySafe(i)] !== null; });
+        const allPost = ITEMS_R3.every(function (i) { return d.post[i.key] !== null; });
         return '<div class="player-card">' +
           '<span class="eyebrow">Runde 3 · Schritt 3 von 3</span>' +
           '<h3 style="margin:0 0 4px 0;">Kurzer Abschluss-Check</h3>' +
@@ -2667,10 +2666,6 @@
           '<button type="button" class="btn btn-primary" style="width:100%;margin-top:12px;" ' +
             (allPost ? '' : 'disabled') + ' data-action="submit-r3" data-scope="' + scope + '">Abschluss-Bewertung senden</button>' +
         '</div>';
-      }
-
-      function itemKeySafe(i) {
-        return i.key;
       }
 
       function renderPlayerSummary(client) {
@@ -2798,7 +2793,6 @@
         const root = document.getElementById('appRoot');
         if (!root) return;
 
-        // Capture scroll positions & focused input before DOM update
         const prevWinX = window.scrollX || window.pageXOffset || 0;
         const prevWinY = window.scrollY || window.pageYOffset || 0;
         const oldPhoneScreen = root.querySelector('.phone-screen');
@@ -2812,7 +2806,6 @@
         const mainViewChanged = lastMainViewKey !== '' && nextMainKey !== lastMainViewKey;
         const simViewChanged = lastSimViewKey !== '' && nextSimKey !== lastSimViewKey;
 
-        // Prevent transient height collapse on mobile browsers during innerHTML replacement
         if (!mainViewChanged && root.offsetHeight > 0) {
           root.style.minHeight = root.offsetHeight + 'px';
         }
@@ -2842,7 +2835,6 @@
           '</div>';
         }
 
-        // Restore or intentionally reset scroll positions synchronously before paint
         const newStepper = root.querySelector('.stepper');
         if (newStepper) {
           newStepper.scrollLeft = prevStepperScroll;
@@ -2878,7 +2870,18 @@
         if (field) {
           const scope = t.getAttribute('data-scope');
           const client = getClientByScope(scope);
-          client[field] = t.value;
+          if (field === 'roomCode') {
+            const nextCode = t.value.toUpperCase().trim();
+            if (nextCode !== client.roomCode) {
+              client.roomCode = nextCode;
+              client.hostSeen = false;
+              if (scope === 'player' && nextCode.length >= 4) {
+                syncAllTransports();
+              }
+            }
+          } else {
+            client[field] = t.value;
+          }
         }
       });
 
@@ -2893,7 +2896,7 @@
           if (app.mode === 'player' && !app.player.roomCode) {
             app.player.roomCode = app.host.roomCode;
           }
-          syncMqttSubscription();
+          syncAllTransports();
           renderAll();
           return;
         }
@@ -2983,7 +2986,7 @@
             players: {}
           };
           app.simPlayer = createFreshPlayerClient(app.host.roomCode);
-          syncMqttSubscription();
+          syncAllTransports();
           broadcastHostState();
           renderAll();
           return;
@@ -3103,9 +3106,8 @@
       renderAll();
 
       window.addEventListener('load', function () {
-        syncMqttSubscription();
         connectMqttAll();
-        // Re-render once deferred QR library is ready
+        syncAllTransports();
         renderAll();
       });
     })();
