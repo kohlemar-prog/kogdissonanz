@@ -1005,7 +1005,7 @@
         </div>
         <div>
           <p class="brand-title">Dissonanz Live</p>
-          <p class="brand-sub">Wirtschaftspsychologie · WI Sales &amp; Consulting · v4.0</p>
+          <p class="brand-sub">Wirtschaftspsychologie · WI Sales &amp; Consulting · v5.0</p>
         </div>
       </div>
 
@@ -1020,7 +1020,7 @@
       'use strict';
 
       /* ---------- Constants & Seminar Content ---------- */
-      const APP_VERSION = 'v4.0';
+      const APP_VERSION = 'v5.0';
 
       const TOPICS_R1 = [
         {
@@ -1113,10 +1113,15 @@
         }
       };
 
-      /* Four parallel pure-WSS MQTT brokers (including TWO on TCP Port 443 for strict firewalls) */
+      /* Parallel Port-443 WebSocket Relays (pierce strict corporate/uni firewalls) + MQTT WSS Clusters */
+      const PORT443_RELAYS = [
+        'wss://nos.lol',
+        'wss://relay.damus.io',
+        'wss://relay.primal.net',
+        'wss://nostr.mom'
+      ];
+
       const BROKER_CONFIGS = [
-        { name: 'Shiftr-443', url: 'wss://public.cloud.shiftr.io', opts: { username: 'public', password: 'public' } },
-        { name: 'Eclipse-443', url: 'wss://mqtt.eclipseprojects.io:443/mqtt', opts: {} },
         { name: 'EMQX', url: 'wss://broker.emqx.io:8084/mqtt', opts: {} },
         { name: 'HiveMQ', url: 'wss://broker.hivemq.com:8884/mqtt', opts: {} }
       ];
@@ -1222,12 +1227,18 @@
         safeSet('dissonanz_host_v4', JSON.stringify(app.host));
       }
 
-      /* ---------- Multi-Broker Port-443 WSS + PeerJS Classroom Sync Engine ---------- */
-      const TOPIC_NS = 'dissonanz_live_v4/';
+      /* ---------- Multi-Transport Port-443 WSS Relays + MQTT + PeerJS Sync Engine (v5.0) ---------- */
+      const TOPIC_NS = 'dissonanz_live_v5/';
       const seenMsgIds = new Set();
       let bcChannel = null;
       const mqttClients = [];
       const subscribedRoomsByClient = new WeakMap();
+
+      // Port-443 WebSocket Relays (NIP-01 over TCP 443 - works through strict corporate/uni firewalls)
+      const relayEntries = [];
+      let nostrPriv = null;
+      let nostrPubHex = '';
+      let cachedChallengeTagHash = null;
 
       let hostPeer = null;
       let hostPeerRoom = '';
@@ -1238,6 +1249,254 @@
       let p2pDataOpen = false;
 
       let heartbeatTimer = null;
+      let lastRelayHelloReplyTs = 0;
+
+      /* Pure-JS BIP-340 Schnorr + secp256k1 for Port-443 Relay Signing */
+      const P_MOD = BigInt('0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F');
+      const N_ORD = BigInt('0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141');
+      const G_PT = {
+        x: BigInt('0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798'),
+        y: BigInt('0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8')
+      };
+
+      function ecMod(a, m) {
+        const r = a % m;
+        return r >= 0n ? r : r + m;
+      }
+
+      function ecInv(a, m) {
+        let oldR = ecMod(a, m);
+        let r = m;
+        let oldS = 1n;
+        let s = 0n;
+        while (r !== 0n) {
+          const q = oldR / r;
+          const nextR = oldR - q * r;
+          oldR = r;
+          r = nextR;
+          const nextS = oldS - q * s;
+          oldS = s;
+          s = nextS;
+        }
+        return ecMod(oldS, m);
+      }
+
+      function ecAdd(p1, p2) {
+        if (!p1) return p2;
+        if (!p2) return p1;
+        if (p1.x === p2.x) {
+          if (ecMod(p1.y + p2.y, P_MOD) === 0n) return null;
+          const lam = ecMod(3n * p1.x * p1.x * ecInv(2n * p1.y, P_MOD), P_MOD);
+          const x3 = ecMod(lam * lam - 2n * p1.x, P_MOD);
+          const y3 = ecMod(lam * (p1.x - x3) - p1.y, P_MOD);
+          return { x: x3, y: y3 };
+        }
+        const lam = ecMod((p2.y - p1.y) * ecInv(p2.x - p1.x, P_MOD), P_MOD);
+        const x3 = ecMod(lam * lam - p1.x - p2.x, P_MOD);
+        const y3 = ecMod(lam * (p1.x - x3) - p1.y, P_MOD);
+        return { x: x3, y: y3 };
+      }
+
+      function ecMul(k, pt) {
+        let res = null;
+        let addend = pt;
+        let n = k;
+        while (n > 0n) {
+          if (n & 1n) res = ecAdd(res, addend);
+          addend = ecAdd(addend, addend);
+          n >>= 1n;
+        }
+        return res;
+      }
+
+      function bytesToHex(bytes) {
+        let out = '';
+        for (let i = 0; i < bytes.length; i++) {
+          out += bytes[i].toString(16).padStart(2, '0');
+        }
+        return out;
+      }
+
+      function hexToBytes(hex) {
+        const out = new Uint8Array(hex.length / 2);
+        for (let i = 0; i < out.length; i++) {
+          out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+        }
+        return out;
+      }
+
+      function bytesToBigInt(bytes) {
+        return BigInt('0x' + bytesToHex(bytes));
+      }
+
+      function bigIntToHex32(num) {
+        return num.toString(16).padStart(64, '0');
+      }
+
+      function ensureRelayIdentity() {
+        if (nostrPriv && nostrPubHex) return true;
+        if (!window.crypto || !window.crypto.getRandomValues) return false;
+        try {
+          const rand = new Uint8Array(32);
+          window.crypto.getRandomValues(rand);
+          const dPrime = (bytesToBigInt(rand) % (N_ORD - 1n)) + 1n;
+          const pubPt = ecMul(dPrime, G_PT);
+          nostrPriv = (pubPt.y & 1n) === 0n ? dPrime : (N_ORD - dPrime);
+          nostrPubHex = bigIntToHex32(pubPt.x);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      async function getChallengeTagHash() {
+        if (cachedChallengeTagHash) return cachedChallengeTagHash;
+        const raw = new TextEncoder().encode('BIP0340/challenge');
+        const digest = await window.crypto.subtle.digest('SHA-256', raw);
+        cachedChallengeTagHash = new Uint8Array(digest);
+        return cachedChallengeTagHash;
+      }
+
+      async function buildSignedRelayWire(envelope) {
+        if (!window.crypto || !window.crypto.subtle || !ensureRelayIdentity()) return null;
+        const createdAt = Math.floor(Date.now() / 1000);
+        const roomTag = 'dlive5_' + envelope.roomCode.toLowerCase();
+        const tags = [['t', roomTag]];
+        const content = JSON.stringify(envelope);
+        const preimage = JSON.stringify([0, nostrPubHex, createdAt, 1, tags, content]);
+        const idBuf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(preimage));
+        const idBytes = new Uint8Array(idBuf);
+        const idHex = bytesToHex(idBytes);
+
+        const kRand = new Uint8Array(32);
+        window.crypto.getRandomValues(kRand);
+        const kPrime = (bytesToBigInt(kRand) % (N_ORD - 1n)) + 1n;
+        const rPt = ecMul(kPrime, G_PT);
+        const kEven = (rPt.y & 1n) === 0n ? kPrime : (N_ORD - kPrime);
+        const rxHex = bigIntToHex32(rPt.x);
+
+        const tagHash = await getChallengeTagHash();
+        const chal = new Uint8Array(160);
+        chal.set(tagHash, 0);
+        chal.set(tagHash, 32);
+        chal.set(hexToBytes(rxHex), 64);
+        chal.set(hexToBytes(nostrPubHex), 96);
+        chal.set(idBytes, 128);
+
+        const eBuf = await window.crypto.subtle.digest('SHA-256', chal);
+        const e = bytesToBigInt(new Uint8Array(eBuf)) % N_ORD;
+        const s = ecMod(kEven + e * nostrPriv, N_ORD);
+        const sigHex = rxHex + bigIntToHex32(s);
+
+        return JSON.stringify(['EVENT', {
+          id: idHex,
+          pubkey: nostrPubHex,
+          created_at: createdAt,
+          kind: 1,
+          tags: tags,
+          content: content,
+          sig: sigHex
+        }]);
+      }
+
+      function publishToPort443Relays(envelope, specificWs) {
+        if (!envelope || !envelope.roomCode) return;
+        buildSignedRelayWire(envelope).then(function (wire) {
+          if (!wire) return;
+          if (specificWs) {
+            if (specificWs.readyState === WebSocket.OPEN) {
+              try { specificWs.send(wire); } catch (e) { /* ignore */ }
+            }
+            return;
+          }
+          relayEntries.forEach(function (entry) {
+            if (entry.ws && entry.ws.readyState === WebSocket.OPEN) {
+              try { entry.ws.send(wire); } catch (e) { /* ignore */ }
+            }
+          });
+        }).catch(function () {});
+      }
+
+      function subscribeRelayEntry(entry, rawCode) {
+        const code = (rawCode || '').toUpperCase().trim();
+        if (!entry || !entry.ws || entry.ws.readyState !== WebSocket.OPEN || !code) return;
+        if (entry.subRoom === code) return;
+        if (entry.subRoom) {
+          try { entry.ws.send(JSON.stringify(['CLOSE', 'sub_' + entry.subRoom])); } catch (e) { /* ignore */ }
+        }
+        entry.subRoom = code;
+        const sinceTs = Math.floor(Date.now() / 1000) - 3600;
+        const req = JSON.stringify([
+          'REQ',
+          'sub_' + code,
+          { kinds: [1], '#t': ['dlive5_' + code.toLowerCase()], since: sinceTs, limit: 60 }
+        ]);
+        try {
+          entry.ws.send(req);
+        } catch (e) { return; }
+
+        if (app.mode === 'host') {
+          publishToPort443Relays(makeEnvelope('HOST_STATE', app.host.roomCode, buildPublicState()), entry.ws);
+        } else {
+          const p = app.player;
+          if (p.roomCode) {
+            if ((p.joining || p.joined) && p.name) {
+              publishToPort443Relays(makeEnvelope('PLAYER_JOIN', p.roomCode, { id: p.id, name: p.name }), entry.ws);
+            } else {
+              publishToPort443Relays(makeEnvelope('PLAYER_HELLO', p.roomCode, { id: p.id }), entry.ws);
+            }
+          }
+        }
+      }
+
+      function connectPort443Relays() {
+        if (typeof WebSocket === 'undefined') return;
+        PORT443_RELAYS.forEach(function (url) {
+          const entry = { url: url, ws: null, subRoom: '', reconnectTimer: null };
+          relayEntries.push(entry);
+
+          function openSocket() {
+            try {
+              const ws = new WebSocket(url);
+              entry.ws = ws;
+              entry.subRoom = '';
+
+              ws.onopen = function () {
+                if (entry.ws !== ws) return;
+                subscribeRelayEntry(entry, getActiveRoomCode());
+                updateNetStatus();
+              };
+
+              ws.onmessage = function (ev) {
+                if (!ev || !ev.data) return;
+                try {
+                  const msg = JSON.parse(ev.data);
+                  if (Array.isArray(msg) && msg[0] === 'EVENT' && msg[2] && msg[2].content) {
+                    const inner = JSON.parse(msg[2].content);
+                    handleIncomingEnvelope(inner);
+                  }
+                } catch (e) { /* ignore */ }
+              };
+
+              ws.onerror = function () {
+                updateNetStatus();
+              };
+
+              ws.onclose = function () {
+                if (entry.ws !== ws) return;
+                entry.ws = null;
+                entry.subRoom = '';
+                updateNetStatus();
+                entry.reconnectTimer = setTimeout(openSocket, 4500);
+              };
+            } catch (e) {
+              updateNetStatus();
+            }
+          }
+
+          openSocket();
+        });
+      }
 
       function makeEnvelope(type, roomCode, payload) {
         return {
@@ -1252,7 +1511,7 @@
         if (typeof BroadcastChannel === 'undefined' || !roomCode) return;
         try {
           if (bcChannel) bcChannel.close();
-          bcChannel = new BroadcastChannel('dissonanz_room_v4_' + roomCode);
+          bcChannel = new BroadcastChannel('dissonanz_room_v5_' + roomCode);
           bcChannel.onmessage = function (ev) {
             if (ev && ev.data) handleIncomingEnvelope(ev.data);
           };
@@ -1261,6 +1520,9 @@
 
       function updateNetStatus() {
         let count = 0;
+        relayEntries.forEach(function (e) {
+          if (e.ws && e.ws.readyState === WebSocket.OPEN) count++;
+        });
         mqttClients.forEach(function (c) {
           if (c && c.connected) count++;
         });
@@ -1276,17 +1538,16 @@
       function onChannelReady() {
         updateNetStatus();
         if (app.mode === 'host') {
-          broadcastHostState();
+          broadcastHostState(true);
         }
         const p = app.player;
         if (app.mode === 'player' && p.roomCode) {
-          // Request immediate state from Host even before clicking Join
-          dispatchEnvelope('cmd', makeEnvelope('PLAYER_HELLO', p.roomCode, { id: p.id }), false);
+          dispatchEnvelope('cmd', makeEnvelope('PLAYER_HELLO', p.roomCode, { id: p.id }), false, true);
           if ((p.joining || p.joined) && p.name) {
             dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', p.roomCode, {
               id: p.id,
               name: p.name
-            }), false);
+            }), false, false);
           }
         }
       }
@@ -1304,7 +1565,7 @@
         if (!code) return;
 
         if (app.mode === 'host') {
-          const desiredPeerId = 'diss-v4-host-' + code.toLowerCase();
+          const desiredPeerId = 'diss-v5-host-' + code.toLowerCase();
           if (hostPeer && hostPeerRoom === code && !hostPeer.destroyed) return;
           if (hostPeer) {
             try { hostPeer.destroy(); } catch (e) { /* ignore */ }
@@ -1354,7 +1615,7 @@
         if (playerPeerConn && playerPeerConn.open && playerPeerTargetRoom === code) return;
         playerPeerTargetRoom = code;
         try {
-          const conn = playerPeer.connect('diss-v4-host-' + code.toLowerCase(), { reliable: true });
+          const conn = playerPeer.connect('diss-v5-host-' + code.toLowerCase(), { reliable: true });
           playerPeerConn = conn;
           conn.on('open', function () {
             p2pDataOpen = true;
@@ -1378,7 +1639,7 @@
         } catch (e) { /* ignore */ }
       }
 
-      /* Multi-Broker MQTT over WSS (Port 443 + Port 8084/8884) */
+      /* Multi-Broker MQTT over WSS */
       function connectMqttAll() {
         if (typeof window.mqtt === 'undefined') {
           updateNetStatus();
@@ -1391,7 +1652,7 @@
               connectTimeout: 6500,
               reconnectPeriod: 4000,
               clean: true,
-              clientId: 'dv4_' + idx + '_' + randomId(8)
+              clientId: 'dv5_' + idx + '_' + randomId(8)
             }, cfg.opts || {});
 
             const client = window.mqtt.connect(cfg.url, connectOpts);
@@ -1446,12 +1707,15 @@
         if (!code) return;
 
         syncPeerJs();
+        relayEntries.forEach(function (entry) {
+          subscribeRelayEntry(entry, code);
+        });
         mqttClients.forEach(function (client) {
           subscribeClientToRoom(client, code);
         });
       }
 
-      function dispatchEnvelope(channelKind, envelope, localOnly) {
+      function dispatchEnvelope(channelKind, envelope, localOnly, skipPort443Relays) {
         // 1. In-page direct delivery (Simulator <-> Host)
         handleIncomingEnvelope(envelope);
 
@@ -1463,7 +1727,12 @@
         if (!envelope.roomCode || localOnly) return;
         const serialized = JSON.stringify(envelope);
 
-        // 3. PeerJS DataChannel
+        // 3. Port-443 WebSocket Relays (pierce corporate/uni firewalls)
+        if (!skipPort443Relays) {
+          publishToPort443Relays(envelope, null);
+        }
+
+        // 4. PeerJS DataChannel
         if (app.mode === 'host') {
           hostPeerConns.forEach(function (conn) {
             if (conn && conn.open) {
@@ -1474,7 +1743,7 @@
           try { playerPeerConn.send(envelope); } catch (e) { /* ignore */ }
         }
 
-        // 4. All connected WSS MQTT brokers (Port 443 + Global Clusters)
+        // 5. All connected WSS MQTT brokers
         const topic = TOPIC_NS + envelope.roomCode + '/' + channelKind;
         const pubOpts = channelKind === 'state' ? { qos: 0, retain: true } : { qos: 0 };
         mqttClients.forEach(function (client) {
@@ -1501,10 +1770,10 @@
         };
       }
 
-      function broadcastHostState() {
+      function broadcastHostState(mqttAndPeerOnly) {
         persistHost();
         const env = makeEnvelope('HOST_STATE', app.host.roomCode, buildPublicState());
-        dispatchEnvelope('state', env, false);
+        dispatchEnvelope('state', env, false, Boolean(mqttAndPeerOnly));
       }
 
       function handleIncomingEnvelope(env) {
@@ -1523,7 +1792,10 @@
         // Host handles incoming commands for its roomCode
         if (env.roomCode === app.host.roomCode && app.mode === 'host') {
           if (env.type === 'PLAYER_HELLO') {
-            broadcastHostState();
+            const now = Date.now();
+            const skipRelays = (now - lastRelayHelloReplyTs) < 4000;
+            if (!skipRelays) lastRelayHelloReplyTs = now;
+            broadcastHostState(skipRelays);
             return;
           }
           if (env.type === 'PLAYER_JOIN') {
@@ -1538,7 +1810,7 @@
                 r3: null
               };
               app.host.players[p.id].name = String(p.name).slice(0, 24);
-              broadcastHostState();
+              broadcastHostState(false);
               renderAll();
             }
           } else if (env.type === 'PLAYER_SUBMIT') {
@@ -1556,7 +1828,7 @@
               if (s.round === 1) app.host.players[s.id].r1 = s.data;
               if (s.round === 2) app.host.players[s.id].r2 = s.data;
               if (s.round === 3) app.host.players[s.id].r3 = s.data;
-              broadcastHostState();
+              broadcastHostState(false);
               renderAll();
             }
           }
@@ -1588,7 +1860,7 @@
           dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', client.roomCode, {
             id: client.id,
             name: client.name
-          }), false);
+          }), false, false);
         }
 
         if (client.station !== pub.station) {
@@ -1644,7 +1916,7 @@
         dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', cleanRoom, {
           id: client.id,
           name: cleanName
-        }), Boolean(isSim));
+        }), Boolean(isSim), false);
         renderAll();
       }
 
@@ -1655,20 +1927,22 @@
           name: client.name || 'Gast',
           round: round,
           data: data
-        }), Boolean(isSim));
+        }), Boolean(isSim), false);
         renderAll();
       }
 
-      // Active bidirectional heartbeat (zero reliance on broker retain) + continuous delivery retry
+      // Active background delivery retry + MQTT pulse
+      let pulseCounter = 0;
       heartbeatTimer = setInterval(function () {
+        pulseCounter++;
         if (app.mode === 'host' && app.connectedCount > 0) {
-          broadcastHostState();
+          broadcastHostState(true);
         }
 
         const p = app.player;
         if (app.mode === 'player' && p.roomCode) {
           if (!p.hostSeen && app.connectedCount > 0) {
-            dispatchEnvelope('cmd', makeEnvelope('PLAYER_HELLO', p.roomCode, { id: p.id }), false);
+            dispatchEnvelope('cmd', makeEnvelope('PLAYER_HELLO', p.roomCode, { id: p.id }), false, pulseCounter % 2 !== 0);
           }
           if (p.joining && !p.joined && p.name) {
             if (Date.now() - p.joinStartedAt > 5000 && !p.showJoinDiag) {
@@ -1679,7 +1953,7 @@
             dispatchEnvelope('cmd', makeEnvelope('PLAYER_JOIN', p.roomCode, {
               id: p.id,
               name: p.name
-            }), false);
+            }), false, pulseCounter % 2 !== 0);
           }
         }
 
@@ -1704,12 +1978,12 @@
                   name: c.name || 'Gast',
                   round: r,
                   data: payloadData
-                }), isSim);
+                }), isSim, pulseCounter % 2 !== 0);
               }
             }
           });
         });
-      }, 2500);
+      }, 3000);
 
       /* ---------- Calculations & Experiment Analytics ---------- */
       function computeBrehmPair(pre) {
@@ -1848,12 +2122,12 @@
           .replace(/"/g, '&quot;');
       }
 
-      /* ---------- QR Code Generation (with cache-busting v=4 parameter) ---------- */
+      /* ---------- QR Code Generation (with cache-busting v=5 parameter) ---------- */
       function getJoinUrl() {
         const base = (app.customBaseUrl || '').trim();
         if (!base) return '';
         const sep = base.indexOf('?') === -1 ? '?' : '&';
-        return base + sep + 'room=' + encodeURIComponent(app.host.roomCode) + '&v=4';
+        return base + sep + 'room=' + encodeURIComponent(app.host.roomCode) + '&v=5';
       }
 
       function buildQrMarkup(joinUrl) {
@@ -2470,7 +2744,7 @@
             diagHtml = '<div style="margin-top:14px;padding:12px;border-radius:var(--radius-sm);background:var(--amber-soft);border:1px solid #f59e0b;font-size:0.82rem;color:var(--ink);line-height:1.45;">' +
               '<strong>Noch keine Bestätigung vom Host für Raum „' + escapeHtml(client.roomCode) + '“.</strong><br>' +
               'Bitte kurz am Laptop prüfen:<br>' +
-              '1. Steht oben unter „Dissonanz Live“ schon <strong>' + APP_VERSION + '</strong>? (GitHub braucht nach dem Upload ca. 1–2 Min. – hänge am Laptop ggf. <code>?v=4</code> an die Adresse an.)<br>' +
+              '1. Steht oben unter „Dissonanz Live“ schon <strong>' + APP_VERSION + '</strong>? (GitHub braucht nach dem Upload ca. 1–2 Min. – hänge am Laptop ggf. <code>?v=5</code> an die Adresse an.)<br>' +
               '2. Leuchtet oben rechts am Laptop <strong>„Live verbunden“</strong> grün und stimmt der Raum-Code <strong>' + escapeHtml(client.roomCode) + '</strong> überein?' +
             '</div>';
           } else if (client.joining) {
@@ -3103,6 +3377,7 @@
 
       /* ---------- Startup ---------- */
       setupBroadcastChannel(getActiveRoomCode());
+      connectPort443Relays();
       renderAll();
 
       window.addEventListener('load', function () {
